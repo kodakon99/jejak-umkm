@@ -15,6 +15,7 @@ export type Answers = {
   dhn: boolean;
   sipp: boolean;
   nib: boolean;
+  kbli?: string; // the 5-digit code printed on the owner's NIB; shown in the evidence pack, not a gate
   monthsOperating: number;
   statementMonths: number;
   loanAmount: number;
@@ -52,7 +53,7 @@ type Gate = {
 // common bank practice (and we say it varies by bank). Interview evidence behind each rule
 // (Mandiri banker 24 Sep & 1 Oct, BNI credit analyst 21-22 Oct, KUR officer 26 Oct 2026) lives
 // in the PRD, not in the UI: interviewees are named by role only and did not agree to be quoted.
-const KUR: Pair = ["Aturan KUR pemerintah (Permenko Perekonomian tentang KUR), berlaku di semua bank penyalur KUR", "Government KUR rules (Coordinating Ministry for Economic Affairs regulation on KUR), applied by every KUR bank"];
+const KUR: Pair = ["Aturan KUR pemerintah (Permenko Perekonomian tentang KUR), berlaku di semua bank penyalur KUR", "Government micro-loan rules (Coordinating Ministry for Economic Affairs regulation), applied by every bank that offers the loan"];
 const OJK_SLIK: Pair = ["Semua bank wajib memeriksa riwayat kredit di SLIK OJK sebelum memberi pinjaman", "Every bank checks your credit history in OJK's SLIK before lending"];
 const PINJOL_SLIK: Pair = ["Sejak 31 Juli 2025, pinjol resmi wajib melapor ke SLIK OJK, jadi bank bisa melihatnya", "Since 31 July 2025, licensed online lenders must report to OJK's SLIK, so banks can see them"];
 const BI_DHN: Pair = ["Daftar Hitam Nasional dikelola Bank Indonesia dan dipakai semua bank", "The National Blacklist is run by Bank Indonesia and used by every bank"];
@@ -104,9 +105,9 @@ export const GATES: Gate[] = [
   },
   {
     id: "productive_loans", label: ["Pinjaman usaha lain", "Other business loans"], source: KUR,
-    advice: ["Lunasi pinjaman usaha di bank lain sebelum mengajukan KUR.", "Pay off business loans at other banks before applying for KUR."],
+    advice: ["Lunasi pinjaman usaha di bank lain sebelum mengajukan KUR.", "Pay off business loans at other banks before applying for the loan."],
     check: (a, _, t) =>
-      a.productiveLoans === "aktif_bank" ? { status: "blokir", reason: t("Masih ada pinjaman usaha aktif di bank. Ini bisa menghalangi KUR.", "You still have an active business loan at a bank. This can block KUR.") }
+      a.productiveLoans === "aktif_bank" ? { status: "blokir", reason: t("Masih ada pinjaman usaha aktif di bank. Ini bisa menghalangi KUR.", "You still have an active business loan at a bank. This can block the loan.") }
       : a.productiveLoans === "beberapa_kecil" ? { status: "hati", reason: t("Beberapa pinjaman kecil bisa membuat cicilan terasa berat bagi bank.", "Several small loans can make the repayments look heavy to the bank.") }
       : pass(t("Tidak ada pinjaman usaha lain.", "No other business loans.")),
   },
@@ -137,24 +138,24 @@ export const GATES: Gate[] = [
     id: "statements", label: ["Rekening koran 6 bulan", "6 months of bank statements"], source: KUR,
     advice: ["Masukkan semua QRIS dan setoran tunai ke satu rekening supaya riwayatnya utuh.", "Send all QRIS income and cash deposits to one account so the history is complete."],
     check: (a, d, t) =>
-      a.statementMonths < 6 ? { status: "blokir", reason: t(`Rekening koran baru ${a.statementMonths} bulan, KUR minta 6 bulan.`, `You have ${a.statementMonths} months of bank statements; KUR asks for 6.`), readyDate: addMonths(d, 6 - a.statementMonths) }
+      a.statementMonths < 6 ? { status: "blokir", reason: t(`Rekening koran baru ${a.statementMonths} bulan, KUR minta 6 bulan.`, `You have ${a.statementMonths} months of bank statements; banks ask for 6.`), readyDate: addMonths(d, 6 - a.statementMonths) }
       : pass(t("Rekening koran 6 bulan tersedia.", "6 months of bank statements available.")),
   },
   {
     id: "sales_evidence", label: ["Bukti penjualan", "Sales evidence"], source: PRACTICE,
     advice: ["Impor bulan-bulan sebelumnya dan jelaskan setiap selisih antara Excel dan bank.", "Import earlier months and explain every difference between your Excel and the bank."],
     check: (a, _, t) =>
-      a.reconciledMonths < 3 ? { status: "hati", reason: t(`Baru ${a.reconciledMonths} bulan yang dicocokkan dengan bank. Idealnya 3 bulan atau lebih.`, `Only ${a.reconciledMonths} months are matched with the bank. Ideally 3 months or more.`) }
+      a.reconciledMonths < 3 ? { status: "hati", reason: t(`Baru ${a.reconciledMonths} bulan yang dicocokkan dengan bank. Idealnya 3 bulan atau lebih.`, `Only ${a.reconciledMonths} ${a.reconciledMonths === 1 ? "month is" : "months are"} matched with the bank. Ideally 3 months or more.`) }
       : a.openFlags > 0 ? { status: "hati", reason: t(`Masih ada ${a.openFlags} selisih Excel dan bank yang belum dijelaskan.`, `${a.openFlags} differences between Excel and the bank are not explained yet.`) }
       : pass(t(`${a.reconciledMonths} bulan penjualan sudah cocok dengan bank.`, `${a.reconciledMonths} months of sales match the bank.`)),
   },
   {
     id: "collateral", label: ["Jaminan", "Collateral"], source: KUR,
-    advice: ["Pertimbangkan pinjaman di bawah Rp100 juta, misalnya KUR Mikro tanpa agunan tambahan.", "Consider a loan under Rp100 million, such as KUR Mikro with no extra collateral."],
-    note: ["Sampai Rp100 juta, aturan KUR melarang bank meminta agunan tambahan. Di atasnya, jenis dan nilai jaminan ditentukan tiap bank.", "Up to Rp100 million, KUR rules bar banks from asking for extra collateral. Above that, each bank decides what collateral it accepts."],
+    advice: ["Pertimbangkan pinjaman di bawah Rp100 juta, misalnya KUR Mikro tanpa agunan tambahan.", "Consider a loan under Rp100 million, such as a government micro loan with no extra collateral."],
+    note: ["Sampai Rp100 juta, aturan KUR melarang bank meminta agunan tambahan. Di atasnya, jenis dan nilai jaminan ditentukan tiap bank.", "Up to Rp100 million, the loan rules bar banks from asking for extra collateral. Above that, each bank decides what collateral it accepts."],
     check: (a, _, t) =>
       a.loanAmount > 100_000_000 && !a.hasFixedAsset ? { status: "hati", reason: t("Di atas Rp100 juta biasanya perlu jaminan aset tetap, dan kamu belum punya.", "Above Rp100 million usually needs a fixed asset as collateral, and you don't have one yet.") }
-      : pass(a.loanAmount > 100_000_000 ? t("Ada aset tetap untuk jaminan.", "You have a fixed asset for collateral.") : t("Jumlah pinjaman dalam rentang KUR Mikro.", "The loan amount is within the KUR Mikro range.")),
+      : pass(a.loanAmount > 100_000_000 ? t("Ada aset tetap untuk jaminan.", "You have a fixed asset for collateral.") : t("Jumlah pinjaman dalam rentang KUR Mikro.", "The loan amount is within the micro-loan range.")),
   },
 ];
 

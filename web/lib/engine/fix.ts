@@ -3,7 +3,7 @@
 // typos disappear) and the owner can download the corrected file.
 import * as XLSX from "xlsx";
 
-export type Fix = { flag: string; sheet: string; at: string } & (
+export type Fix = { flag: string; sheet: string; at: string; suggested?: true } & ( // suggested = the owner applied Jejak's suggestion
   | { set: { cell: string; from: number | null; to: number | null } } // retype one amount
   | { dropRow: number } // delete a row typed twice (1-based, as Excel shows it)
   | { addRow: { cols: Record<string, string | number>; label: string } } // add a missing row; ISO strings are dates
