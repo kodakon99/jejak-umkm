@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "app/globals.css"
+        ],
+        "createdAt": "2026-11-23T21:22:39.661Z",
+        "reason": "Claude judged: L176 is the Plan page timeline's vertical rail (2px neutral --line color, with milestone dots), a timeline axis, not a card accent border"
+      }
+    ]
+  }
+}

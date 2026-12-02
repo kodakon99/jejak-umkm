@@ -5,7 +5,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { readExcel, readBankCsv, readBankPdf, type PdfText } from "./read.ts";
 import { reconcile } from "./reconcile.ts";
 import { evaluate, type Answers } from "./gates.ts";
-import { actionPlan } from "./coach.ts";
+import { actionPlan, daysToCheck, timeline, visitPrep, type PlanContext } from "./coach.ts";
+import { cashHint, suggestFix } from "./suggest.ts";
+import { toIcs } from "./calendar.ts";
+import { kbliFits, kbliLine, kbliSuggest } from "./kbli.ts";
+import { chatContext, countQuestion, questionsLeft, quickAnswers, redactPersonal, trimToSentence } from "./chat.ts";
 import { mentions, partnerActivity } from "./partners.ts";
 import { applyFixes, shiftFormula, writeWorkbook, type Fix } from "./fix.ts";
 import * as XLSX from "xlsx";
@@ -308,4 +312,172 @@ test("fixes: formulas follow inserted and deleted rows", () => {
   assert.equal(shiftFormula("'Penjualan Harian'!C39", "Laba Rugi", "Penjualan Harian", 30, -1), "'Penjualan Harian'!C38");
   assert.equal(shiftFormula("SUM(C31:D31)", "Penjualan Harian", "Penjualan Harian", 30, -1), "SUM(C30:D30)");
   assert.equal(shiftFormula("B8-B11", "Laba Rugi", "Pengeluaran", 5, 1), "B8-B11"); // other sheet untouched
+});
+
+// ---------- personalized plan ----------
+test("plan: each step names this owner's own dates, flags, lenders and contacts", () => {
+  const rec = reconcile(A.rows, bank);
+  const pinjol = { ...bank[1], line: 999, date: "2026-10-15", desc: "TRSF E-BANKING DB KREDIVO", amount: 350_000, dir: "DB" as const, kind: "other" as const };
+  const answers = { ...clean, nib: false, slikOwner: "kol2" as const, slikOwnerBadUntil: "2026-09-01", onlineLoans: "telat" as const };
+  const ctx: PlanContext = {
+    answers, business: { name: "Warung Bu Rina", type: "Warung kelontong", records: "keduanya", partners: [{ name: "Toko Fiktif Makmur", role: "supplier", phone: "" }] },
+    bank: [...bank, pinjol], rows: A.rows, rec, openFlags: rec.flags, today: TODAY, t: (_id, en) => en,
+    day: (d) => d, month: (d) => d.slice(0, 7),
+  };
+  const steps = actionPlan(evaluate({ ...answers, reconciledMonths: 1, openFlags: rec.flags.length }, TODAY, "en"), ctx);
+  const of = (id: string) => steps.find((s) => s.gate.id === id)!.todo.map((x) => x.text).join(" ");
+  assert.match(of("nib"), /KBLI 47112/);
+  assert.match(of("slik_owner"), /2026-09.*2027-03/);
+  assert.match(of("online_loans"), /KREDIVO \(1 time, last on 2026-10-15\)/);
+  const ev = steps.find((s) => s.gate.id === "sales_evidence")!;
+  assert.ok(ev.todo.some((x) => /4 differences on 3 days/.test(x.text)));
+  assert.deepEqual(daysToCheck(rec.flags).map((d) => [d.date, d.flags.length]), [["2026-10-12", 1], ["2026-10-19", 2], ["2026-10-23", 1]]);
+  assert.equal(ev.link?.href, "/cocokkan");
+  const visit = visitPrep(ctx).todo.map((x) => x.text).join(" ");
+  assert.match(visit, /phone number for Toko Fiktif Makmur/);
+  assert.match(visit, /Toko Fiktif Makmur isn't in your statement/);
+});
+
+test("plan: before any import, evidence step sends the owner to Import", () => {
+  const ctx: PlanContext = {
+    answers: clean, business: { name: "", type: "Lainnya", records: "buku", partners: [] }, bank: null, rows: [], rec: null, openFlags: [],
+    today: TODAY, t: (_id, en) => en, day: (d) => d, month: (d) => d,
+  };
+  const ev = actionPlan(evaluate({ ...clean, reconciledMonths: 0 }, TODAY, "en"), ctx).find((s) => s.gate.id === "sales_evidence")!;
+  assert.match(ev.todo[0].text, /Copy daily sales from the book/);
+  assert.equal(ev.link?.href, "/impor");
+  assert.match(visitPrep(ctx).todo[0].text, /at least one regular supplier/);
+});
+
+test("plan: to-do ids stay the same across languages, so a tick survives switching", () => {
+  const base = { answers: { ...clean, nib: false }, business: { name: "", type: "Warung makan", records: "excel" as const, partners: [] }, bank: null, rows: [], rec: null, openFlags: [], today: TODAY, day: (d: string) => d, month: (d: string) => d };
+  const ids = (lang: "id" | "en") => actionPlan(evaluate({ ...clean, nib: false }, TODAY, lang), { ...base, t: (id, en) => (lang === "id" ? id : en) })
+    .flatMap((s) => s.todo.map((x) => x.id)).filter(Boolean);
+  assert.deepEqual(ids("id"), ids("en"));
+  assert.ok(ids("en").includes("nib:register"));
+});
+
+test("timeline: quick fixes this week, rule dates by month, undated blockers hold the apply date", () => {
+  const answers = { ...clean, nib: false, monthsOperating: 4, onlineLoans: "telat" as const };
+  const ctx: PlanContext = { answers, business: { name: "", type: "Lainnya", records: "excel", partners: [] }, bank: null, rows: [], rec: null, openFlags: [],
+    today: TODAY, t: (_id, en) => en, day: (d) => d, month: (d) => d };
+  const tl = timeline(actionPlan(evaluate({ ...answers, reconciledMonths: 3, openFlags: 0 }, TODAY, "en"), ctx), ctx);
+  const where = (id: string) => tl.phases.find((p) => p.steps.some((s) => s.gate.id === id))!;
+  assert.equal(where("nib").kind, "week");
+  assert.equal(where("online_loans").kind, "month"); // pay now, re-check SLIK a month later
+  assert.deepEqual([where("operating").kind, where("operating").until], ["later", "2026-12-01"]);
+  assert.equal(tl.applyFrom, "2026-12-30");
+  const held = timeline(actionPlan(evaluate({ ...answers, dhn: true, reconciledMonths: 3, openFlags: 0 }, TODAY, "en"), ctx), ctx);
+  assert.equal(held.applyFrom, null);
+  assert.equal(held.phases.at(-1)!.kind, "open");
+});
+
+test("calendar: valid all-day events, escaped text, long lines folded at 75 bytes", () => {
+  const ics = toIcs([{ uid: "nib", date: "2026-11-30", title: "Jejak: NIB, izin usaha", description: "- Daftar di oss.go.id; gratis\n- " + "Rp100.000 – ".repeat(10) }], "2026-11-23T12:50:00.000Z");
+  assert.match(ics, /^BEGIN:VCALENDAR\r\n/);
+  assert.match(ics, /DTSTART;VALUE=DATE:20261130\r\nDTEND;VALUE=DATE:20261201/);
+  assert.match(ics, /UID:nib@jejak/);
+  assert.match(ics, /SUMMARY:Jejak: NIB\\, izin usaha/);
+  assert.match(ics, /oss\.go\.id\\; gratis\\n- /);
+  for (const line of ics.split("\r\n")) assert.ok(new TextEncoder().encode(line).length <= 75, line);
+  assert.equal(ics.split("\r\n").filter((l) => l.startsWith(" ")).join("").length > 0, true);
+});
+
+test("suggestions: bank-settled numbers become a fix that clears the flag; cash is only a hint", () => {
+  const en = (_id: string, e: string) => e;
+  const rec = reconcile(A.rows, bank);
+  const by = (kind: string) => rec.flags.find((f) => f.kind === kind)!;
+  const qris = suggestFix(by("qris_mismatch"), A.rows, A.mappings, en)!;
+  assert.match(qris.why, /statement line 13/);
+  const dup = suggestFix(by("duplicate"), A.rows, A.mappings, en)!;
+  assert.ok(dup.fixes.every((f) => f.suggested));
+  // Applying both leaves neither flag behind.
+  const fixed = readExcel("A.xlsx", new Uint8Array(writeWorkbook(applyFixes(file("owner_recap_templateA.xlsx"), [...qris.fixes, ...dup.fixes].map((f) => ({ ...f, at: "" } as Fix))))));
+  const after = reconcile(fixed.rows, bank).flags.map((f) => f.kind);
+  assert.ok(!after.includes("qris_mismatch") && !after.includes("duplicate"), after.join());
+  // A blank cash day gets no fix, only an estimate from the owner's usual deposit share.
+  const blank = by("blank");
+  assert.equal(suggestFix(blank, A.rows, A.mappings, en), null);
+  const hint = cashHint(blank, rec)!;
+  assert.ok(hint.amount > 0 && hint.amount % 1000 === 0);
+  assert.equal(hint.from, "2026-10-19");
+  assert.deepEqual(cashHint(by("cash_week"), rec), hint); // the same week, the same estimate
+});
+
+test("KBLI: verified 2025 codes, mismatch check, and the pack never guesses", () => {
+  const en = (_id: string, e: string) => e;
+  assert.deepEqual(kbliSuggest("Warung kelontong").map((k) => k.code), ["47112"]);
+  assert.deepEqual(kbliSuggest("Warung makan").map((k) => k.code), ["56101", "56102"]); // permanent building vs tent or cart
+  assert.deepEqual(kbliSuggest("Jualan online"), []); // 2020 47919 split into 63 codes in 2025
+  assert.ok(kbliFits("47112", "Warung kelontong"));
+  assert.ok(!kbliFits("56101", "Warung kelontong"));
+  assert.ok(kbliFits("99999", "Warung kelontong")); // unknown code: no claim either way
+  assert.equal(kbliLine(undefined, en), "KBLI code not entered.");
+  assert.match(kbliLine("47112", en), /^KBLI on the owner's NIB: 47112 · .*Selain dengan Sistem Swalayan \(KBLI 2025\)$/);
+  assert.equal(kbliLine("99999", en), "KBLI on the owner's NIB: 99999");
+  // The plan's NIB step uses the same verified table.
+  const ctx: PlanContext = { answers: { ...clean, nib: false }, business: { name: "", type: "Warung makan", records: "excel", partners: [] }, bank: null, rows: [], rec: null, openFlags: [],
+    today: TODAY, t: en, day: (d) => d, month: (d) => d };
+  const nib = actionPlan(evaluate({ ...clean, nib: false }, TODAY, "en"), ctx).find((s) => s.gate.id === "nib")!;
+  assert.match(nib.todo.find((x) => x.id === "nib:kbli")!.text, /KBLI 56101 if in a permanent building; KBLI 56102 if in a tent, cart or food truck/);
+});
+
+test("plan: the NIB step's link marks the NIB as done and opens that question", () => {
+  const ctx: PlanContext = { answers: { ...clean, nib: false }, business: { name: "", type: "Lainnya", records: "excel", partners: [] }, bank: null, rows: [], rec: null, openFlags: [],
+    today: TODAY, t: (_id, en) => en, day: (d) => d, month: (d) => d };
+  const nib = actionPlan(evaluate({ ...clean, nib: false }, TODAY, "en"), ctx).find((s) => s.gate.id === "nib")!;
+  assert.deepEqual(nib.link, { href: "/cek#nib", label: "Mark that you have an NIB", answer: { nib: true } });
+  assert.equal(evaluate({ ...clean, ...nib.link!.answer }, TODAY).gates.find((g) => g.id === "nib")!.status, "lulus");
+});
+
+// ---------- Tanya Jejak ----------
+test("chat: the plan summary sent to the AI never names the business, partners, phones or bank amounts", () => {
+  const rec = reconcile(A.rows, bank);
+  const answers = { ...clean, nib: false, onlineLoans: "telat" as const };
+  const ctx: PlanContext = {
+    answers, business: { name: "Warung Bu Rina", type: "Warung kelontong", records: "keduanya", partners: [{ name: "Toko Fiktif Makmur", role: "supplier", phone: "081234567890" }] },
+    bank, rows: A.rows, rec, openFlags: rec.flags, today: TODAY, t: (_id, en) => en, day: (d) => d, month: (d) => d,
+  };
+  const input = { readiness: evaluate({ ...answers, reconciledMonths: 1, openFlags: rec.flags.length }, TODAY, "en"), ctx, long: (d: string) => d };
+  for (const topic of ["hasil", "langkah", "selisih", "paket", "aplikasi"] as const) {
+    const sent = chatContext(input, topic, "nib");
+    for (const secret of ["Warung Bu Rina", "Toko Fiktif", "081234567890", "Rp", "175.000"]) assert.ok(!sent.includes(secret), `${topic} leaks ${secret}`);
+  }
+  assert.match(chatContext(input, "selisih"), /Open differences: 4 on 3 days/);
+  // Words, not internal codes: the model repeats what it is given.
+  for (const topic of ["hasil", "selisih", "paket"] as const)
+    assert.ok(!/belum_siap|siap_dengan|\[blokir\]|\[hati\]|\[lulus\]|cash_week|qris_mismatch|duplicate|\bblank\b/.test(chatContext(input, topic)), topic);
+  assert.match(chatContext(input, "hasil"), /Result: not ready yet \(\d+ of 11 requirements pass\)/);
+  assert.match(chatContext(input, "selisih"), /- Penjualan tunai 19 Okt kosong/); // titles follow the matching language (Bahasa here)
+  assert.match(chatContext(input, "paket"), /original sales book is ready/);
+  assert.match(chatContext(input, "langkah", "nib"), /Business licence \(NIB\)/);
+  // Every requirement's status is sent, but under "Plan steps" only the chosen step and its actions.
+  const stepPart = chatContext(input, "langkah", "nib").split("Plan steps:")[1];
+  assert.match(stepPart, /Business licence \(NIB\)/);
+  assert.ok(!stepPart.includes("Online loans"), "a chosen step sends only that step");
+  // Ready-made answers come from the same plan, with no network call.
+  assert.match(quickAnswers(input, "langkah", "nib")[0].a, /oss\.go\.id/);
+  assert.match(quickAnswers(input, "hasil")[2].a, /^No\. /);
+});
+
+test("chat: personal numbers are removed, amounts and dates are kept", () => {
+  const out = redactPersonal("NIK 3201234567890123, HP 0812-3456-7890 / +62 812 3456 7890, mail rina@contoh.id. QRIS Rp175.000 tgl 12/10/2026 baris 13");
+  assert.ok(!/3201234567890123|0812|812 3456|rina@/.test(out), out);
+  assert.match(out, /Rp175\.000 tgl 12\/10\/2026 baris 13/);
+});
+
+test("chat: four questions a day, reset on a new date", () => {
+  let u = undefined as ReturnType<typeof countQuestion> | undefined;
+  for (let i = 0; i < 4; i++) u = countQuestion(u, "2026-11-25");
+  assert.equal(questionsLeft(u, "2026-11-25"), 0);
+  assert.equal(questionsLeft(u, "2026-11-26"), 4);
+  assert.deepEqual(countQuestion(u, "2026-11-26"), { date: "2026-11-26", used: 1 });
+});
+
+test("chat: an answer cut off by the token cap ends at its last complete sentence", () => {
+  assert.equal(trimToSentence("Buka tab Cocokkan. Lalu pilih tanggal 19 Oktober. Untuk selisih yang bisa dicocokkan dengan"),
+    "Buka tab Cocokkan. Lalu pilih tanggal 19 Oktober.");
+  assert.equal(trimToSentence("Langkahnya:\n• Buka oss.go.id\n• Pilih KBLI 47112 (cek di OSS)\n• Isi alamat usa"),
+    "Langkahnya:\n• Buka oss.go.id\n• Pilih KBLI 47112 (cek di OSS)");
+  assert.equal(trimToSentence("Jadi kamu perlu"), "");
 });

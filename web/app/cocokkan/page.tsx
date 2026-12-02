@@ -1,10 +1,13 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { rp, useStore, type Resolution } from "@/lib/store";
 import type { T } from "@/lib/i18n";
 import { QRIS_FEE, type Flag, type Reconciliation } from "@/lib/engine/reconcile";
-import { fixText, Icon } from "../ui";
+import { cashHint, EXPLAIN, suggestFix } from "@/lib/engine/suggest";
+import { daysToCheck } from "@/lib/engine/coach";
+import { DaysToCheck, fixText, Icon } from "../ui";
 
 type Day = Reconciliation["days"][number];
 type CellState = Day["status"] | "dijelaskan" | "none";
@@ -15,10 +18,20 @@ const STATE_TEXT = (t: T): Record<CellState, string> => ({
 });
 const DOW = (t: T) => [t("Sen", "Mon"), t("Sel", "Tue"), t("Rab", "Wed"), t("Kam", "Thu"), t("Jum", "Fri"), t("Sab", "Sat"), t("Min", "Sun")];
 
-export default function Cocokkan() {
+// ?d=2026-10-19 opens that day (links from the plan page). Search params need a Suspense boundary here.
+export default function Page() {
+  return <Suspense><Cocokkan /></Suspense>;
+}
+
+function Cocokkan() {
   const { rec, recError, resolutions, openFlags, imported, fixes, undoFix, fixedExcel, t, fmtDate } = useStore();
   const stateText = STATE_TEXT(t);
-  const [picked, setPicked] = useState<string | null>(null);
+  const linked = useSearchParams().get("d");
+  const [picked, setPicked] = useState<string | null>(linked);
+  const dayRef = useRef<HTMLElement>(null);
+  const jump = (iso: string) => { setPicked(iso); dayRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); };
+  // Arriving from a plan link: show the day itself, not the top of the calendar.
+  useEffect(() => { if (linked && rec) dayRef.current?.scrollIntoView({ block: "start" }); }, [linked, rec]);
 
   if (!rec || rec.days.length === 0) {
     return (
@@ -41,7 +54,11 @@ export default function Cocokkan() {
   const byDate = new Map(rec.days.map((d) => [d.date, d]));
   const cocok = rec.days.filter((d) => d.status === "cocok").length;
   const firstOpen = rec.days.find((d) => d.flags.some((id) => !resolutions[id]))?.date;
-  const selected = byDate.get(picked ?? firstOpen ?? rec.days[0].date)!;
+  const selected = byDate.get(picked ?? "") ?? byDate.get(firstOpen ?? rec.days[0].date)!;
+  // Days still needing a check, in order; "next" wraps around so no day is skipped.
+  // Same grouping as the plan's "Days to check": a week's cash difference counts on its first day only.
+  const openDates = daysToCheck(rec.flags.filter((f) => !resolutions[f.id])).map((d) => d.date);
+  const next = openDates.find((d) => d > selected.date) ?? openDates.find((d) => d !== selected.date);
   const months = [...new Set(rec.days.map((d) => d.date.slice(0, 7)))];
 
   return (
@@ -50,6 +67,8 @@ export default function Cocokkan() {
       <p className="sub">
         {openFlags ? t(`${openFlags} catatan perlu kamu cek.`, `${openFlags} items need your check.`) : t("Semua catatan sudah kamu cek. Paket bukti siap dibuat.", "You've checked every item. The evidence pack is ready to make.")}
       </p>
+
+      <DaysToCheck onPick={jump} current={selected.date} />
 
       {months.map((m) => {
         const first = new Date(m + "-01T00:00:00Z");
@@ -87,7 +106,8 @@ export default function Cocokkan() {
         <span><i className="mark menunggu" />{t("Belum bisa dicek", "Can't check yet")}</span>
       </div>
 
-      <DayDetail key={selected.date} day={selected} flags={selected.flags.map((id) => flagById.get(id)!)} pending={rec.pending.includes(selected.date)} />
+      <DayDetail key={selected.date} ref={dayRef} day={selected} flags={selected.flags.map((id) => flagById.get(id)!)} pending={rec.pending.includes(selected.date)}
+        next={next} left={openDates.length} onNext={jump} />
 
       {fixes.length > 0 && (
         <section className="panel" style={{ marginTop: 16 }}>
@@ -122,7 +142,9 @@ export default function Cocokkan() {
   );
 }
 
-function DayDetail({ day, flags, pending }: { day: Day; flags: Flag[]; pending: boolean }) {
+function DayDetail({ day, flags, pending, next, left, onNext, ref }: {
+  day: Day; flags: Flag[]; pending: boolean; next?: string; left: number; onNext: (iso: string) => void; ref: React.Ref<HTMLElement>;
+}) {
   const { resolutions, t, fmtDate } = useStore();
   const stateText = STATE_TEXT(t);
   const qrisLine = day.bank.find((b) => b.kind === "qris");
@@ -130,7 +152,7 @@ function DayDetail({ day, flags, pending }: { day: Day; flags: Flag[]; pending: 
   const resolvedAll = flags.length > 0 && flags.every((f) => resolutions[f.id]);
 
   return (
-    <article className="day" aria-live="polite">
+    <article className="day" aria-live="polite" ref={ref} style={{ scrollMarginTop: 96 }}>
       <div className="day-head">
         <h2>{fmtDate(day.date, { weekday: "long", day: "numeric", month: "long" })}</h2>
         <span className="small">{resolvedAll ? stateText.dijelaskan : stateText[day.status]}</span>
@@ -150,6 +172,14 @@ function DayDetail({ day, flags, pending }: { day: Day; flags: Flag[]; pending: 
           ? t("QRIS hari ini baru cair setelah periode mutasi ini. Impor mutasi bulan berikutnya untuk mengeceknya.", "This day's QRIS is paid out after this statement ends. Import next month's statement to check it.")
           : t("Tunai hari ini belum disetor ke bank, jadi belum bisa dicocokkan.", "This day's cash hasn't been deposited yet, so it can't be matched.")}</p>
       )}
+      {next && (
+        <div className="btn-row" style={{ marginTop: 16 }}>
+          <button type="button" className={flags.some((f) => !resolutions[f.id]) ? "btn ghost" : "btn"} onClick={() => onNext(next)}>
+            {t(`Hari berikutnya untuk dicek: ${fmtDate(next, { day: "numeric", month: "long" })}`, `Next day to check: ${fmtDate(next, { day: "numeric", month: "long" })}`)} <Icon name="arrow" />
+          </button>
+          <span className="small">{t(`${left} hari perlu dicek`, `${left} ${left === 1 ? "day" : "days"} to check`)}</span>
+        </div>
+      )}
     </article>
   );
 }
@@ -158,11 +188,17 @@ function DayDetail({ day, flags, pending }: { day: Day; flags: Flag[]; pending: 
 const EXCEL_SIDE = new Set<Flag["kind"]>(["duplicate", "blank", "qris_mismatch", "qris_missing", "cash_week", "supplier_unmatched"]);
 
 function FlagItem({ flag }: { flag: Flag }) {
-  const { resolutions, resolve, imported, t, fmtStamp } = useStore();
+  const { resolutions, resolve, imported, rows, rec, addFix, t, fmtStamp, fmtDate } = useStore();
   const done = resolutions[flag.id];
   const [mode, setMode] = useState<Resolution["kind"] | null>(null);
   const [note, setNote] = useState("");
   const canEdit = !!imported?.excelData; // drafts saved before fixes existed only have the parsed rows
+  const possible = imported ? suggestFix(flag, rows, imported.mappings, t, (d) => fmtDate(d)) : null;
+  const suggestion = canEdit ? possible : null;
+  // The same week's estimate shows once: on the blank cash day if there is one, else on the week's deposit.
+  const blankInWeek = flag.kind === "cash_week" && rec?.flags.some((f) => f.kind === "blank" && f.id.endsWith("-cash") && flag.dates.includes(f.dates[0]) && !resolutions[f.id]);
+  const hint = rec && !blankInWeek ? cashHint(flag, rec) : null;
+  const choices = EXPLAIN(t)[flag.kind] ?? [];
 
   return (
     <div className={`flag ${done ? "done" : flag.severity}`}>
@@ -185,6 +221,11 @@ function FlagItem({ flag }: { flag: Flag }) {
         <div>
           <label className="field">
             <span>{mode === "betulkan" ? t("Apa yang salah di Excel?", "What's wrong in the Excel?") : t("Jelaskan untuk petugas bank", "Explain it for the bank officer")}</span>
+            {mode === "jelaskan" && choices.length > 0 && (
+              <span className="chips">{choices.map((c) => (
+                <button type="button" key={c} className={`chip${note === c ? " on" : ""}`} aria-pressed={note === c} onClick={() => setNote(c)}>{c}</button>
+              ))}</span>
+            )}
             <textarea className="input" value={note} onChange={(e) => setNote(e.target.value)} autoFocus
               placeholder={mode === "betulkan" ? t("Contoh: salah ketik, harusnya Rp175.000", "e.g. a typo, it should be Rp175.000") : t("Contoh: ada pembeli bayar QRIS ke rekening suami", "e.g. a customer paid by QRIS into my husband's account")} />
           </label>
@@ -195,11 +236,34 @@ function FlagItem({ flag }: { flag: Flag }) {
         </div>
       ) : (
         <>
-          <p className="ask">{flag.question}</p>
-          <div className="btn-row" style={{ marginTop: 12 }}>
-            {EXCEL_SIDE.has(flag.kind) && <button className="btn" onClick={() => setMode("betulkan")}>{t("Excel salah, betulkan", "Excel is wrong, fix it")}</button>}
-            <button className="btn ghost" onClick={() => setMode("jelaskan")}>{t("Jelaskan", "Explain")}</button>
-          </div>
+          {suggestion ? (
+            <div className="suggest">
+              <b>{t("Saran", "Suggestion")}: {suggestion.change}</b>
+              <p className="small">{suggestion.why}</p>
+              <div className="btn-row" style={{ marginTop: 12 }}>
+                <button className="btn" onClick={() => suggestion.fixes.forEach((f) => addFix(f))}>{t("Terapkan", "Apply")}</button>
+                {flag.kind !== "duplicate" && <button className="btn ghost" onClick={() => setMode("betulkan")}>{t("Ubah sendiri", "Change it myself")}</button>}
+                <button className="btn ghost" onClick={() => setMode("jelaskan")}>{t("Bukan salah ketik, jelaskan", "Not a typo, explain")}</button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {hint && (
+                <div className="suggest">
+                  <b>{t(`Perkiraan: sekitar ${rp(hint.amount)} penjualan tunai belum tercatat`, `Estimate: about ${rp(hint.amount)} of cash sales not recorded`)}</b>
+                  <p className="small">{t(
+                    `Kamu biasanya menyetor sekitar ${Math.round(hint.ratio * 100)}% penjualan tunai. Dari setoran minggu ${fmtDate(hint.from)}–${fmtDate(hint.to)}, penjualannya kira-kira ${rp(hint.amount)} lebih besar dari yang tercatat. Ini hanya perkiraan: cek buku penjualanmu dan ketik angka aslinya.`,
+                    `You usually deposit about ${Math.round(hint.ratio * 100)}% of your cash sales. Going by the deposit for ${fmtDate(hint.from)}–${fmtDate(hint.to)}, sales were roughly ${rp(hint.amount)} more than recorded. This is only an estimate: check your sales book and type the real figure.`)}</p>
+                </div>
+              )}
+              {possible && !canEdit && <p className="small">{t("Impor ulang file kamu untuk mendapat saran perbaikan sekali ketuk.", "Import your files again to get a one-tap suggested fix.")}</p>}
+              <p className="ask">{flag.question}</p>
+              <div className="btn-row" style={{ marginTop: 12 }}>
+                {EXCEL_SIDE.has(flag.kind) && <button className="btn" onClick={() => setMode("betulkan")}>{hint ? t("Ketik angka dari buku", "Type the figure from the book") : t("Excel salah, betulkan", "Excel is wrong, fix it")}</button>}
+                <button className="btn ghost" onClick={() => setMode("jelaskan")}>{t("Jelaskan", "Explain")}</button>
+              </div>
+            </>
+          )}
         </>
       )}
     </div>

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-10-30T20:41:51+00:00",
+  "generatedAt": "2026-12-01T00:00:00+00:00",
   "title": "Design System: Jejak",
   "extensions": {
     "colorMeta": {
@@ -47,6 +47,21 @@
           "#edeff5",
           "#f5f6f9",
           "#fcfcfd"
+        ]
+      },
+      "nila-pale": {
+        "role": "primary",
+        "displayName": "Nila Pale",
+        "canonical": "#c9cee0",
+        "tonalRamp": [
+          "#3c3e43",
+          "#64676f",
+          "#8d909c",
+          "#b5b9c9",
+          "#d4d8e6",
+          "#e0e3ed",
+          "#eceef4",
+          "#f8f9fb"
         ]
       },
       "soga": {
@@ -254,6 +269,22 @@
       "caption": {
         "displayName": "Caption",
         "purpose": "Source chips, tile labels, table heads."
+      },
+      "poster": {
+        "displayName": "Poster",
+        "purpose": "Landing hero question only."
+      },
+      "poster-section": {
+        "displayName": "Poster section",
+        "purpose": "Landing section headings."
+      },
+      "poster-answer": {
+        "displayName": "Poster answer",
+        "purpose": "CTA bar line once 3/3 are answered."
+      },
+      "index-statement": {
+        "displayName": "Index statement",
+        "purpose": "Landing ruled-row statements and step heads."
       }
     },
     "shadows": [
@@ -280,6 +311,16 @@
         "purpose": "Hover colour changes on buttons, pills, inputs, tabs."
       },
       {
+        "name": "answer",
+        "value": "0.6s cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Landing CTA line at 3/3: rise 10px, scale from .96, unblur 3px. Off under reduced motion."
+      },
+      {
+        "name": "row-flood",
+        "value": "0.3s cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Landing index row background and text colour on tap."
+      },
+      {
         "name": "reduced-motion",
         "value": "none",
         "purpose": "All animation and transition removed under prefers-reduced-motion."
@@ -293,6 +334,10 @@
       {
         "name": "column-max",
         "value": "640px"
+      },
+      {
+        "name": "landing-split",
+        "value": "900px"
       },
       {
         "name": "print",
@@ -347,7 +392,7 @@
       "refersTo": "step-tab-current",
       "description": "Sticky nila header; current tab cut into the cream.",
       "html": "<header class=\"ds-shell\"><div class=\"ds-top\"><b>Jejak</b><span>Warung Bu Rina</span></div><nav class=\"ds-steps\"><a>Cek</a><a>Impor</a><a aria-current=\"page\">Cocokkan</a><a>Paket</a></nav></header>",
-      "css": ".ds-shell { font-family: var(--font-figtree), Figtree, system-ui, sans-serif; background: var(--nila, #1e2a4a); color: var(--mori, #f3ead6); padding: 12px 16px 0; } .ds-top { display: flex; justify-content: space-between; align-items: baseline; } .ds-top b { font-size: 22px; font-weight: 800; } .ds-top span { font-size: 13px; font-weight: 600; color: #c9cee0; } .ds-steps { display: flex; gap: 2px; margin-top: 8px; } .ds-steps a { padding: 8px 10px; font-size: 13px; font-weight: 700; color: #c9cee0; border-radius: 6px 6px 0 0; cursor: pointer; transition: color .15s; } .ds-steps a:hover { color: var(--mori, #f3ead6); } .ds-steps a[aria-current] { background: var(--mori, #f3ead6); color: var(--nila, #1e2a4a); }"
+      "css": ".ds-shell { font-family: var(--font-figtree), Figtree, system-ui, sans-serif; background: var(--nila, #1e2a4a); color: var(--mori, #f3ead6); padding: 12px 16px 0; } .ds-top { display: flex; justify-content: space-between; align-items: baseline; } .ds-top b { font-size: 22px; font-weight: 800; } .ds-top span { font-size: 13px; font-weight: 600; color: var(--nila-pale, #c9cee0); } .ds-steps { display: flex; gap: 2px; margin-top: 8px; } .ds-steps a { padding: 8px 10px; font-size: 13px; font-weight: 700; color: var(--nila-pale, #c9cee0); border-radius: 6px 6px 0 0; cursor: pointer; transition: color .15s; } .ds-steps a:hover { color: var(--mori, #f3ead6); } .ds-steps a[aria-current] { background: var(--mori, #f3ead6); color: var(--nila, #1e2a4a); }"
     },
     {
       "name": "Day Cells",
@@ -379,17 +424,50 @@
       "description": "Paper card, line border, no shadow.",
       "html": "<article class=\"ds-card\"><h2>Senin, 12 Oktober</h2><p>Di Excel Rp475.000, bank mencairkan Rp173.775.</p></article>",
       "css": ".ds-card { font-family: var(--font-figtree), Figtree, system-ui, sans-serif; background: var(--paper, #fffbf2); border: 1.5px solid var(--line, #dccdae); border-radius: 10px; padding: 16px; color: var(--ink, #2a1a0e); } .ds-card h2 { margin: 0; font-size: 18px; font-weight: 800; } .ds-card p { margin: 8px 0 0; font-size: 15px; line-height: 1.5; }"
+    },
+    {
+      "name": "Index Rows",
+      "kind": "custom",
+      "refersTo": "index-row",
+      "description": "Landing: full-bleed rows between nila rules; a tapped row floods nila and its Iya pill turns mori with a check.",
+      "html": "<ol class=\"ds-ask\"><li><button aria-pressed=\"true\"><span class=\"n\">01</span><span class=\"s\">Usahaku sudah jalan lebih dari 6 bulan</span><span class=\"yes\">Iya<svg viewBox=\"0 0 20 20\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4.5 10.5l3.5 3.5 7.5-8\"/></svg></span></button></li><li><button aria-pressed=\"false\"><span class=\"n\">02</span><span class=\"s\">Jualan kucatat di buku, lalu direkap di Excel</span><span class=\"yes\">Iya</span></button></li></ol>",
+      "css": ".ds-ask { font-family: var(--font-figtree), Figtree, system-ui, sans-serif; list-style: none; margin: 0; padding: 0; border-top: 1.5px solid var(--nila, #1e2a4a); background: var(--mori, #f3ead6); } .ds-ask li { border-bottom: 1.5px solid var(--nila, #1e2a4a); } .ds-ask button { font: inherit; width: 100%; min-height: 88px; display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: 12px; padding: 16px 20px; background: transparent; border: 0; text-align: left; cursor: pointer; color: var(--nila, #1e2a4a); transition: background-color .3s cubic-bezier(0.16,1,0.3,1), color .3s cubic-bezier(0.16,1,0.3,1); } @media (hover: hover) { .ds-ask button:hover { background: var(--nila-tint, #dfe2ec); } } .ds-ask button[aria-pressed=\"true\"] { background: var(--nila, #1e2a4a); color: var(--mori, #f3ead6); } .ds-ask button:focus-visible { outline: 3px solid var(--nila, #1e2a4a); outline-offset: -5px; } .ds-ask button[aria-pressed=\"true\"]:focus-visible { outline-color: var(--mori, #f3ead6); } .ds-ask .n { align-self: start; padding-top: 4px; font-size: 13px; font-weight: 800; color: var(--muted, #65523f); } .ds-ask [aria-pressed=\"true\"] .n { color: var(--nila-pale, #c9cee0); } .ds-ask .s { font-size: 20px; line-height: 1.15; font-weight: 800; letter-spacing: -0.015em; } .ds-ask .yes { min-width: 88px; height: 48px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; border: 1.5px solid currentColor; border-radius: 999px; font-size: 16px; font-weight: 800; } .ds-ask [aria-pressed=\"true\"] .yes { background: var(--mori, #f3ead6); color: var(--nila, #1e2a4a); border-color: var(--mori, #f3ead6); }"
+    },
+    {
+      "name": "CTA Bar",
+      "kind": "button",
+      "refersTo": "button-cta",
+      "description": "Landing: sticky nila bar with a nila-pale nudge (poster answer at 3/3) and a 56px mori button.",
+      "html": "<div class=\"ds-cta\"><p>Jejak dibuat untuk kamu.</p><a class=\"ds-go\" href=\"#\">Cek kesiapan KUR-ku <svg viewBox=\"0 0 20 20\" width=\"20\" height=\"20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 10h12M11 5l5 5-5 5\"/></svg></a></div>",
+      "css": ".ds-cta { font-family: var(--font-figtree), Figtree, system-ui, sans-serif; background: var(--nila, #1e2a4a); color: var(--nila-pale, #c9cee0); padding: 16px 20px 24px; } .ds-cta p { margin: 0 0 16px; color: var(--mori, #f3ead6); font-size: clamp(28px, 8vw, 44px); font-weight: 900; letter-spacing: -0.03em; line-height: 1; animation: ds-answer .6s cubic-bezier(0.16,1,0.3,1); } @keyframes ds-answer { from { transform: translateY(10px) scale(.96); filter: blur(3px); opacity: .5; } } @media (prefers-reduced-motion: reduce) { .ds-cta p { animation: none; } } .ds-go { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: 520px; min-height: 56px; padding: 0 20px; border-radius: 6px; background: var(--mori, #f3ead6); color: var(--nila, #1e2a4a); font-size: 18px; font-weight: 800; text-decoration: none; transition: transform .15s cubic-bezier(0.16,1,0.3,1); } .ds-go:active { transform: scale(0.98); } .ds-go:focus-visible { outline: 3px solid var(--mori, #f3ead6); outline-offset: 3px; }"
+    },
+    {
+      "name": "Contoh Tag",
+      "kind": "chip",
+      "refersTo": "contoh-tag",
+      "description": "Nila label placed above any synthetic demo.",
+      "html": "<div class=\"ds-contoh\"><span class=\"ds-tag\">Contoh · Warung Bu Rina, Oktober 2026</span><span><b>27/31</b> hari cocok dengan bank</span></div>",
+      "css": ".ds-contoh { font-family: var(--font-figtree), Figtree, system-ui, sans-serif; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; font-size: 13px; color: var(--muted, #65523f); background: var(--mori, #f3ead6); padding: 12px; } .ds-contoh b { color: var(--soga, #7a4a28); font-weight: 800; } .ds-tag { padding: 4px 8px; border-radius: 4px; background: var(--nila, #1e2a4a); color: var(--mori, #f3ead6); font-size: 12px; font-weight: 700; }"
+    },
+    {
+      "name": "Poster Heading",
+      "kind": "custom",
+      "refersTo": "poster",
+      "description": "Landing only: 900-weight hero question over a muted lede.",
+      "html": "<div class=\"ds-poster\"><h1>Ini kamu, kan?</h1><p>Ketuk yang benar. Kalau tiga-tiganya iya, Jejak dibuat persis untuk kamu.</p></div>",
+      "css": ".ds-poster { font-family: var(--font-figtree), Figtree, system-ui, sans-serif; background: var(--mori, #f3ead6); color: var(--nila, #1e2a4a); padding: 16px 20px; } .ds-poster h1 { margin: 0; font-size: clamp(64px, 21.5vw, 96px); line-height: 0.88; font-weight: 900; letter-spacing: -0.04em; } .ds-poster p { margin: 18px 0 0; max-width: 34ch; font-size: 16px; font-weight: 600; color: var(--muted, #65523f); }"
     }
   ],
   "narrative": {
     "northStar": "Colour Taking Hold",
-    "overview": "**Creative North Star: \"Colour Taking Hold\"**\n\nJejak is a working tool for warung owners on low-end Android phones, written in informal Bahasa Indonesia (\"kamu\"). The system reads like cloth dyed in stages: a cream mori ground, an indigo (nila) shell that holds the app, and soga brown that only appears where the bank has confirmed something. Verification is shown as colour taking hold. A confirmed day is a solid fill. A day that isn't confirmed stays as an open outline until the owner fixes or explains it.\n\nEverything is flat. The natural-dye colours are used only as plain fills and strokes. There is no textile pattern, motif or texture anywhere: the user rejected batik ornament outright, so the dye heritage lives in the colour alone. The density suits an Operate tool: one leading number per screen, a single 640px column, 48px touch targets, and tabular figures on every rupiah.\n\nTrust comes from showing sources. Every number points back to where it came from (an Excel cell or a bank statement line), and the owner makes every decision. The interface never suggests the bank has approved anything.",
+    "overview": "**Creative North Star: \"Colour Taking Hold\"**\n\nJejak is a working tool for warung owners on low-end Android phones, written in informal Bahasa Indonesia (\"kamu\"). The system reads like cloth dyed in stages: a cream mori ground, an indigo (nila) shell that holds the app, and soga brown that only appears where the bank has confirmed something. Verification is shown as colour taking hold. A confirmed day is a solid fill. A day that isn't confirmed stays as an open outline until the owner fixes or explains it.\n\nEverything is flat. The natural-dye colours are used only as plain fills and strokes. There is no textile pattern, motif or texture anywhere: the user rejected batik ornament outright, so the dye heritage lives in the colour alone. The density suits an Operate tool: one leading number per screen, a single 640px column, 48px touch targets, and tabular figures on every rupiah.\n\nTrust comes from showing sources. Every number points back to where it came from (an Excel cell or a bank statement line), and the owner makes every decision. The interface never suggests the bank has approved anything.\n\nThe landing page at / is the one Persuade surface, and it shows the same world at poster scale. It uses mori ground, nila type at weight 900, full-bleed rows between 1.5px nila rules, and a tapped row that floods solid nila. The page asks before it sells. The owner confirms three numbered statements, and the sticky nila bar answers them. The density rules for Operate screens do not apply there. Everything else does: flat surfaces, no batik, merah only as text, and soga only on the demo's bank-confirmed days.",
     "keyCharacteristics": [
       "Mori cream ground, nila shell and primary actions, soga reserved for bank-confirmed states.",
       "Status is carried by fill versus outline, never by colour alone.",
       "One 44px soga lead number per screen. Rupiah figures always tabular.",
       "Source chips under every figure. Flat surfaces, bordered rather than shadowed.",
       "Informal Bahasa (\"kamu\"), sentence case, no uppercase labels.",
+      "The landing at / is the sanctioned poster-scale exception: 900-weight type, ruled index rows, a sticky nila CTA bar.",
       "No raster assets ship. The only image-like elements are a 20px hand-drawn line icon set and the favicon, so there is no image provenance to record."
     ],
     "rules": [
@@ -414,6 +492,11 @@
         "section": "typography"
       },
       {
+        "name": "The Poster Exception Rule",
+        "body": "The One Number Rule and the 44px display cap govern the app's Operate screens. The landing at / is the only sanctioned exception, and its 900-weight poster tier stays there. No app screen uses weight 900 or type above 44px.",
+        "section": "typography"
+      },
+      {
         "name": "The Flat At Rest Rule",
         "body": "Surfaces never cast shadows at rest. A shadow only means \"this is the one you picked.\"",
         "section": "elevation"
@@ -425,7 +508,10 @@
       "**Do** lead each screen with at most one 44px figure, paired with a muted phrase on the same baseline.",
       "**Do** write in informal Bahasa (\"kamu\"), in sentence case, and phrase outcomes as the owner's decision.",
       "**Do** keep touch targets at least 44px (48px for buttons and inputs) and inputs at 16px text.",
-      "**Do** carry state in words as well as shape: in accessible names, in the legend, and in gate state labels."
+      "**Do** carry state in words as well as shape: in accessible names, in the legend, and in gate state labels.",
+      "**Do** label every synthetic demo with a contoh tag placed above it.",
+      "**Do** use nila-pale for secondary text on nila, and never a raw hex.",
+      "**Do** limit hover tints to hover-capable devices (`@media (hover: hover)`) on rows that change state when tapped."
     ],
     "donts": [
       "**Don't** add any batik pattern, motif, texture or ornament. The natural-dye colours appear as flat fills only.",
@@ -433,7 +519,8 @@
       "**Don't** fill an area with merah. Red is an outline or text.",
       "**Don't** add shadows to surfaces at rest, or add gradients or glass.",
       "**Don't** use wording or colour that implies the bank has approved the loan.",
-      "**Don't** add uppercase eyebrow or kicker labels above titles."
+      "**Don't** add uppercase eyebrow or kicker labels above titles.",
+      "**Don't** bring the poster tier (weight 900, type above 44px) into the app's Operate screens. It belongs to the landing at / only."
     ]
   }
 }

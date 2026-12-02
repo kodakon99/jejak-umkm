@@ -1,12 +1,16 @@
 "use client";
 import Link from "next/link";
+import { useState } from "react";
 import { rp, useStore } from "@/lib/store";
 import { businessProfile, KUR_DOCUMENTS, SITE_VISIT } from "@/lib/engine/coach";
 import { partnerActivity } from "@/lib/engine/partners";
-import { businessTypeLabel, fixText, Icon } from "../ui";
+import { kbliLine } from "@/lib/engine/kbli";
+import { mapsLink } from "../map-pin";
+import { businessTypeLabel, fixText, fixOrigin, Icon } from "../ui";
 
 export default function Paket() {
-  const { rec, profile, imported, rows, fixes, resolutions, now, t, fmtDate, fmtStamp } = useStore();
+  const { rec, profile, gates, imported, rows, fixes, resolutions, now, t, fmtDate, fmtStamp, done, toggleDone } = useStore();
+  const [full, setFull] = useState(false);
   const STATUS = { cocok: t("Cocok", "Matches"), selisih: t("Selisih", "Difference"), cek: t("Perlu dicek", "Worth a look"), menunggu: t("Belum bisa dicek", "Can't check yet") };
 
   if (!rec || !imported) {
@@ -36,29 +40,57 @@ export default function Paket() {
   const name = profile.businessName || t("Usaha", "Business");
   const type = businessTypeLabel(t, profile.businessType);
   const partners = partnerActivity(profile.partners.filter((p) => p.name.trim()), imported.bank, rows);
+  const cocok = rec.days.filter((d) => d.status === "cocok").length;
+  type Check = { tone: "ok" | "warn"; text: string; href?: string; go?: string };
+  const checks: Check[] = [
+    { tone: "ok", text: t(`${cocok} dari ${rec.days.length} hari cocok dengan mutasi bank.`, `${cocok} of ${rec.days.length} days match the bank statement.`) },
+    open > 0
+      ? { tone: "warn", text: t(`${open} selisih belum dijelaskan. Di paket akan tertulis “belum dijelaskan”.`, `${open} ${open === 1 ? "difference is" : "differences are"} not explained. The pack will show “not explained”.`), href: "/cocokkan", go: t("Cek sekarang", "Check now") }
+      : { tone: "ok", text: rec.flags.length ? t("Semua selisih sudah dijelaskan.", "Every difference is explained.") : t("Tidak ada selisih.", "No differences.") },
+    ...(!profile.businessName.trim() ? [{ tone: "warn" as const, text: t("Nama usaha belum diisi. Paket tertulis “Usaha”.", "Business name is missing. The pack says “Business”."), href: "/kenalan", go: t("Isi di Kenalan", "Fill in on About") }] : []),
+    ...(partners.length === 0 ? [{ tone: "warn" as const, text: t("Supplier atau pembeli belum diisi. Petugas biasanya menelepon salah satunya.", "No supplier or buyer yet. Officers usually phone one of them."), href: "/kenalan", go: t("Isi di Kenalan", "Fill in on About") }] : []),
+    ...(fixes.length ? [{ tone: "ok" as const, text: t(`${fixes.length} perbaikan Excel tercatat di paket.`, `${fixes.length} Excel ${fixes.length === 1 ? "fix is" : "fixes are"} recorded in the pack.`) }] : []),
+    ...(synthetic ? [{ tone: "warn" as const, text: t("Ini data contoh. Impor file kamu sendiri sebelum dibawa ke bank.", "This is sample data. Import your own files before taking it to the bank."), href: "/impor", go: t("Impor", "Import") }] : []),
+  ];
+  const gaps = checks.filter((c) => c.tone === "warn").length;
+  const bring = [
+    { id: "pack-doc", title: t("Dokumen yang dibawa", "Documents to bring"), items: KUR_DOCUMENTS(t) },
+    { id: "pack-visit", title: t("Siap-siap kunjungan petugas", "Getting ready for the officer's visit"), items: SITE_VISIT(t) },
+  ];
   const FOUND = { both: t("Bank dan Excel", "Bank and Excel"), bank: t("Hanya di bank", "Bank only"), excel: t("Hanya di Excel", "Excel only") };
 
   return (
     <>
       <div className="no-print">
         <h1 className="title">{t("Paket bukti penjualan", "Sales evidence pack")}</h1>
-        <p className="sub">{t(
-          "Ini yang dibaca petugas bank. Setiap angka harian menunjuk ke sel Excel dan baris mutasi rekening, jadi petugas bisa mengambil sampel dalam hitungan menit.",
-          "This is what the bank officer reads. Every daily figure points to its Excel cell and bank statement line, so the officer can sample it in minutes.")}</p>
-        {open > 0 && (
-          <div className="note"><Icon name="alert" /><span>{t(
-            `Masih ada ${open} selisih yang belum kamu jelaskan. Paket tetap bisa dicetak, tapi selisihnya akan tertulis “belum dijelaskan”.`,
-            `${open} differences are not explained yet. You can still print the pack, but they will show as “not explained”.`)} <Link href="/cocokkan">{t("Cek sekarang", "Check now")}</Link></span></div>
-        )}
-        <div className="btn-row">
-          <button className="btn" onClick={() => window.print()}><Icon name="print" />{t("Cetak atau simpan PDF", "Print or save as PDF")}</button>
+        <section className="plan-band pack-band" aria-labelledby="pack-ready">
+          <p className="plan-eyebrow" id="pack-ready">{t("Siap dibawa ke bank?", "Ready for the bank?")}</p>
+          <p className="plan-date">{gaps === 0 ? t("Siap dicetak", "Ready to print")
+            : t(`Hampir. ${gaps} hal lagi`, `Almost. ${gaps} ${gaps === 1 ? "thing" : "things"} left`)}</p>
+          <ul className="read-checks pack-checks">
+            {checks.map((c, k) => (
+              <li key={k} className={c.tone}>
+                <span className="mark" aria-hidden>{c.tone === "ok" ? <Icon name="check" /> : "!"}</span>
+                <span><span className="sr">{c.tone === "ok" ? t("Beres: ", "OK: ") : t("Perlu dicek: ", "Check: ")}</span>{c.text}
+                  {c.href && <> <Link href={c.href}>{c.go} <Icon name="arrow" /></Link></>}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="plan-cal">
+            <button type="button" className="btn on-nila" onClick={() => window.print()}><Icon name="print" />{t("Cetak atau simpan PDF", "Print or save as PDF")}</button>
+            <p>{t("Paket hanya keluar dari HP ini kalau kamu sendiri yang menyimpan atau membagikannya.", "The pack only leaves this phone if you save or share it yourself.")}</p>
+          </div>
+        </section>
+        <div className="pack-preview-head">
+          <h2>{t("Pratinjau: yang dibaca petugas", "Preview: what the officer reads")}</h2>
+          <p className="small">{t("Setiap angka harian menunjuk ke sel Excel dan baris mutasi, jadi petugas bisa mengambil sampel dalam hitungan menit.",
+            "Every daily figure points to its Excel cell and statement line, so the officer can sample it in minutes.")}</p>
         </div>
-        <p className="small" style={{ marginTop: 8 }}>{t(
-          "Paket hanya keluar dari HP ini kalau kamu sendiri yang menyimpan atau membagikannya.",
-          "The pack only leaves this phone if you save or share it yourself.")}</p>
       </div>
 
-      <article className="section" aria-label={t("Isi paket", "Pack contents")}>
+      <div className={`pack-paper${full ? " open" : ""}`} id="pack-paper">
+        {synthetic && <span className="pack-stamp no-print" aria-hidden>{t("CONTOH", "SAMPLE")}</span>}
+      <article aria-label={t("Isi paket", "Pack contents")}>
         <header className="pack-head">
           <div className="brand-line"><span>Jejak · {t("Paket bukti penjualan", "Sales evidence pack")}</span><span>{fmtDate(rec.days[0].date)}–{fmtDate(rec.days.at(-1)!.date, { day: "numeric", month: "short", year: "numeric" })}</span></div>
           <h2 className="title" style={{ marginTop: 8 }}>{name}</h2>
@@ -69,6 +101,7 @@ export default function Paket() {
         <div className="section">
           <h2>{t("Profil usaha", "Business profile")}</h2>
           <p style={{ maxWidth: "65ch" }}>{businessProfile({ businessType: type, ownerName: profile.ownerName || t("pemilik", "the owner"), monthsOperating: profile.monthsOperating, partners: profile.partners }, rec, t)}</p>
+          {gates.nib && <p className="small" style={{ marginTop: 8 }}>{kbliLine(gates.kbli, t)}</p>}
           <div className="totals">
             <div><small>{t("Total penjualan", "Total sales")}</small><b>{rp(cash + qris)}</b></div>
             <div><small>{t("Tunai", "Cash")}</small><b>{rp(cash)}</b></div>
@@ -129,7 +162,7 @@ export default function Paket() {
           <div className="section">
             <h2>{t("Yang dibetulkan pemilik di Excel", "What the owner corrected in the Excel")}</h2>
             <table className="tbl"><tbody>{fixes.map((f, i) => (
-              <tr key={i}><td>{fixText(t, f)}</td><td className="small">{fmtStamp(f.at)}</td></tr>
+              <tr key={i}><td>{fixText(t, f)}</td><td className="small">{fixOrigin(t, f)}</td><td className="small">{fmtStamp(f.at)}</td></tr>
             ))}</tbody></table>
           </div>
         )}
@@ -150,6 +183,7 @@ export default function Paket() {
           {partners.map(({ partner: p, txns, totalIn, totalOut }, i) => (
             <div className="partner-block" key={i}>
               <h3>{p.name} <span className="small">· {p.role === "supplier" ? "Supplier" : t("Pembeli", "Buyer")}{p.phone ? ` · ${p.phone}` : ""}</span></h3>
+              {(p.address || p.lat != null) && <p className="small"><a href={mapsLink(p)} target="_blank" rel="noreferrer">{p.address || t("Lihat lokasi di peta", "See location on map")}</a></p>}
               <p className="small">{txns.length
                 ? t(`${txns.length} transaksi`, `${txns.length} ${txns.length === 1 ? "transaction" : "transactions"}`) + (totalOut ? ` · ${t("dibayar", "paid out")} ${rp(totalOut)}` : "") + (totalIn ? ` · ${t("diterima", "received")} ${rp(totalIn)}` : "")
                 : t("Tidak ada transaksi atas nama ini di mutasi atau Excel.", "No transactions under this name in the statement or Excel.")}</p>
@@ -176,17 +210,29 @@ export default function Paket() {
           `Disusun dari ${imported.excelFile} dan ${imported.bankFile}. Jejak hanya menyusun catatan pemilik; angka yang berubah hanya yang dibetulkan pemilik sendiri, tercantum di atas. Dokumen ini bukan penilaian kredit.`,
           `Built from ${imported.excelFile} and ${imported.bankFile}. Jejak only organises the owner's records; the only changed numbers are the owner's own corrections, listed above. This document is not a credit assessment.`)} {now && <>{t("Dicetak", "Printed")} {fmtStamp(now, { dateStyle: "long", timeStyle: "short" })}.</>}</p>
       </article>
-
-      <div className="no-print">
-        <div className="section">
-          <h2>{t("Dokumen yang dibawa ke bank", "Documents to bring to the bank")}</h2>
-          <ul className="checklist">{KUR_DOCUMENTS(t).map((x) => <li key={x}>{x}</li>)}</ul>
-        </div>
-        <div className="section">
-          <h2>{t("Siap-siap kunjungan petugas", "Getting ready for the officer's visit")}</h2>
-          <ul className="checklist">{SITE_VISIT(t).map((x) => <li key={x}>{x}</li>)}</ul>
-        </div>
+        {!full && <div className="pack-fade no-print" aria-hidden />}
       </div>
+      <div className="no-print pack-toggle">
+        <button type="button" className="btn quiet" aria-expanded={full} aria-controls="pack-paper" onClick={() => setFull(!full)}>
+          {full ? t("Ringkas pratinjau", "Collapse the preview") : t("Lihat seluruh paket", "See the whole pack")}
+          <span className={`chev${full ? " up" : ""}`} aria-hidden>▾</span></button>
+      </div>
+
+      <section className="no-print plan-extra pack-more">
+        <h2>{t("Bawa ke bank", "Take to the bank")}</h2>
+        {bring.map((g) => {
+          const ok = g.items.filter((_, i) => done[`${g.id}:${i}`]).length;
+          return (
+            <details className="plan-row" key={g.id}>
+              <summary><span>{g.title}</span><span className={`tally${ok === g.items.length ? " fin" : ""}`}>{ok}/{g.items.length}</span></summary>
+              <div><ul className="todo">{g.items.map((x, i) => {
+                const id = `${g.id}:${i}`;
+                return <li key={id} className={`check${done[id] ? " done" : ""}`}><label><input type="checkbox" checked={!!done[id]} onChange={() => toggleDone(id)} /> <span>{x}</span></label></li>;
+              })}</ul></div>
+            </details>
+          );
+        })}
+      </section>
     </>
   );
 }

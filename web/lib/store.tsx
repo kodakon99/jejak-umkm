@@ -1,5 +1,5 @@
 "use client";
-// One session store for the owner's data. Lives in the browser only; nothing is sent anywhere.
+// One session store for the owner's data. Lives in the browser only; the one thing that leaves is a Google Maps lookup when the owner opens the map (app/map-pin.tsx).
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { readExcel, type BankLine, type LedgerRow, type SheetMapping, type Source } from "./engine/read.ts";
 import { reconcile, type Reconciliation } from "./engine/reconcile.ts";
@@ -7,6 +7,7 @@ import { evaluate, type Answers, type Readiness } from "./engine/gates.ts";
 import type { Partner } from "./engine/partners.ts";
 import { applyFixes, writeWorkbook, type Fix } from "./engine/fix.ts";
 import { locale, pick, type Lang, type T } from "./i18n.ts";
+import { countQuestion, type ChatUsage } from "./engine/chat.ts";
 
 export type Profile = {
   ownerName: string;
@@ -35,7 +36,15 @@ export type Imported = {
 
 type GateAnswers = Omit<Answers, "monthsOperating" | "loanAmount" | "reconciledMonths" | "openFlags">;
 
-type State = { lang: Lang; profile: Profile; gates: GateAnswers; imported: Imported | null; resolutions: Record<string, Resolution>; fixes: Fix[] };
+type State = {
+  lang: Lang; profile: Profile; gates: GateAnswers; imported: Imported | null; resolutions: Record<string, Resolution>; fixes: Fix[];
+  done: Record<string, string>; // plan to-do id → when the owner ticked it off
+  accepted: { version: string; at: string } | null; // the intro terms the owner agreed to
+  chat?: ChatUsage; // Tanya Jejak questions answered today; never shown, only limits the day to 4
+};
+
+// Bump when the intro terms change in substance: every owner is asked to agree again.
+export const TERMS_VERSION = "2026-11-25"; // added Tanya Jejak: what is sent to Anthropic and when
 
 const EMPTY: State = {
   lang: "id",
@@ -47,6 +56,8 @@ const EMPTY: State = {
   imported: null,
   resolutions: {},
   fixes: [],
+  done: {},
+  accepted: null,
 };
 
 const KEY = "jejak-draft-v1";
@@ -76,6 +87,10 @@ type Store = State & {
   confirmMapping: () => void;
   resolve: (flagId: string, r: Omit<Resolution, "at"> | null) => void;
   addFix: (f: DistributiveOmit<Fix, "at">) => void;
+  toggleDone: (id: string) => void;
+  countChat: () => void; // one Tanya Jejak answer received
+  ready: boolean; // the saved draft has been read; before this, state is the empty default
+  accept: () => void;
   undoFix: () => void; // last one only: later fixes point at cells an earlier one may have moved
   fixedExcel: () => Blob | null;
   reset: () => void;
@@ -144,7 +159,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const store: Store = {
-    ...state, rows, rec, recError, readiness, openFlags, now,
+    ...state, rows, rec, recError, readiness, openFlags, now, ready: loaded,
+    accept: () => setState((s) => ({ ...s, accepted: { version: TERMS_VERSION, at: new Date().toISOString() } })),
     t: pick(state.lang),
     fmtDate: (iso, opts) => fmtDate(iso, opts, state.lang),
     fmtStamp: (ts, opts = { dateStyle: "medium", timeStyle: "short" }) => new Date(ts).toLocaleString(locale(state.lang), opts),
@@ -173,6 +189,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }),
     addFix: (f) => setState((s) => ({ ...s, fixes: [...s.fixes, { ...f, at: new Date().toISOString() } as Fix] })),
     undoFix: () => setState((s) => ({ ...s, fixes: s.fixes.slice(0, -1) })),
+    countChat: () => setState((s) => ({ ...s, chat: countQuestion(s.chat, new Date().toISOString().slice(0, 10)) })),
+    toggleDone: (id) =>
+      setState((s) => {
+        const done = { ...s.done };
+        if (done[id]) delete done[id];
+        else done[id] = new Date().toISOString();
+        return { ...s, done };
+      }),
     fixedExcel: () => {
       const im = state.imported;
       if (!im?.excelData) return null;

@@ -3,7 +3,8 @@
 // on which day, and where each transaction sits in the records.
 import type { BankLine, LedgerRow, Source } from "./read.ts";
 
-export type Partner = { name: string; role: "supplier" | "buyer"; phone: string };
+// address/lat/lng are optional: drafts saved before the map existed have none.
+export type Partner = { name: string; role: "supplier" | "buyer"; phone: string; address?: string; lat?: number; lng?: number };
 
 export type PartnerTxn = {
   date: string;
