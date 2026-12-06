@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { readExcel, readBankCsv, readBankPdf, type PdfText } from "./read.ts";
+import { applyBookFixes, BOOK_EXPENSES, isSale, readBookPages, readExcel, readBankCsv, readBankPdf, type PdfText } from "./read.ts";
 import { reconcile } from "./reconcile.ts";
 import { evaluate, type Answers } from "./gates.ts";
 import { actionPlan, daysToCheck, timeline, visitPrep, type PlanContext } from "./coach.ts";
@@ -344,7 +344,7 @@ test("plan: before any import, evidence step sends the owner to Import", () => {
     today: TODAY, t: (_id, en) => en, day: (d) => d, month: (d) => d,
   };
   const ev = actionPlan(evaluate({ ...clean, reconciledMonths: 0 }, TODAY, "en"), ctx).find((s) => s.gate.id === "sales_evidence")!;
-  assert.match(ev.todo[0].text, /Copy daily sales from the book/);
+  assert.match(ev.todo[0].text, /Photograph the daily recap pages in your book/); // a book owner is no longer sent to Excel
   assert.equal(ev.link?.href, "/impor");
   assert.match(visitPrep(ctx).todo[0].text, /at least one regular supplier/);
 });
@@ -472,6 +472,80 @@ test("chat: four questions a day, reset on a new date", () => {
   assert.equal(questionsLeft(u, "2026-11-25"), 0);
   assert.equal(questionsLeft(u, "2026-11-26"), 4);
   assert.deepEqual(countQuestion(u, "2026-11-26"), { date: "2026-11-26", used: 1 });
+});
+
+// ---------- book page photos (a daily recap, read by Claude and confirmed by the owner) ----------
+const ok = { unsure: false, unsure_why: "" };
+
+test("book: each day gives a cash and a QRIS row, expenses their own rows, all citing page and line", () => {
+  const rows = readBookPages([{ name: "buku.jpg", page: 2, days: [
+    { ...ok, line: 1, date: "05/10/2026", cash: 450_000, qris: 120_000 },
+    { ...ok, line: 2, date: "06/10/2026", cash: 380_000, qris: null }, // a blank QRIS cell stays blank
+    { ...ok, line: 3, date: "??", cash: 1, qris: 1 }, // an unreadable date is dropped, never guessed
+  ], expenses: [{ ...ok, line: 5, date: "06/10/2026", note: "es batu", amount: 80_000 }] }]);
+  assert.deepEqual(rows.map((r) => [r.channel, r.date, r.amount, `${r.source.sheet} ${r.source.cell}`]), [
+    ["cash", "2026-10-05", 450_000, "p2 T1"], ["qris", "2026-10-05", 120_000, "p2 Q1"],
+    ["cash", "2026-10-06", 380_000, "p2 T2"], ["qris", "2026-10-06", null, "p2 Q2"],
+    ["expense", "2026-10-06", 80_000, "p2 P5"]]);
+  assert.equal(rows.filter(isSale).length, 4);
+});
+
+// The owner's real November recap (two photos, read by Claude, checked by hand) against the two demo statements.
+const sample = (f: string) => readFileSync(new URL(`../../public/samples/${f}`, import.meta.url));
+const owner = readBookPages(JSON.parse(sample("buku_contoh.json").toString()).pages);
+const bankFor = (f: string) => readBankCsv(f, sample(f).toString("utf8"));
+
+test("book demo: the owner's 30 days and 10 expenses, and a matching statement raises nothing", () => {
+  assert.equal(owner.filter(isSale).length, 60);
+  assert.equal(owner.filter((r) => r.channel === "expense").length, 10);
+  const rec = reconcile(owner, bankFor("bank_statement_buku_cocok.csv"));
+  assert.deepEqual(rec.flags, []);
+  assert.deepEqual([...new Set(rec.days.map((d) => d.status))].sort(), ["cocok", "menunggu"]); // 30/11 waits for December
+});
+
+test("book demo: the mismatch statement raises exactly the five planted problems", () => {
+  const rec = reconcile(owner, bankFor("bank_statement_buku_selisih.csv"));
+  assert.deepEqual(rec.flags.map((f) => `${f.kind}@${f.dates[0]}`).sort(), [
+    "bank_only@2026-11-19", // TRF DARI HENDRA WIJAYA, not in the book
+    "cash_week@2026-11-09", // the 16/11 deposit is far below the usual share
+    "qris_mismatch@2026-11-18", // book 440.000, bank paid out 340.000 less the fee
+    "qris_missing@2026-11-10", // never settled into this account
+    "supplier_unmatched@2026-11-20", // TRF KE TOKO MAJU JAYA, no expense written
+  ]);
+});
+
+test("book demo: every message names the book, never Excel, in both languages", () => {
+  for (const lang of ["id", "en"] as const) {
+    const text = reconcile(owner, bankFor("bank_statement_buku_selisih.csv"), lang, "buku").flags.flatMap((f) => [f.title, f.detail, f.question]).join(" ");
+    assert.ok(!/Excel/.test(text), text);
+    assert.match(text, lang === "id" ? /di buku/ : /in your book/);
+  }
+});
+
+test("book demo: Jejak's suggested fixes apply to the confirmed rows and clear exactly their flags", () => {
+  const bank = bankFor("bank_statement_buku_selisih.csv");
+  const t = (id: string, en: string) => en;
+  const rec = reconcile(owner, bank, "en", "buku");
+  const qris = suggestFix(rec.flags.find((f) => f.kind === "qris_mismatch")!, owner, [BOOK_EXPENSES], t)!;
+  assert.equal(qris.change, "Change line Q18 on page 1 from Rp440.000 to Rp340.000.");
+  const shop = suggestFix(rec.flags.find((f) => f.kind === "supplier_unmatched")!, owner, [BOOK_EXPENSES], t)!;
+  assert.equal(shop.change, "Add an expense: TRF KE TOKO MAJU JAYA, Rp450.000.");
+  const after = reconcile(applyBookFixes(owner, [...qris.fixes, ...shop.fixes]), bank, "en", "buku");
+  assert.deepEqual(after.flags.map((f) => f.kind).sort(), ["bank_only", "cash_week", "qris_missing"]);
+  assert.equal(owner.find((r) => r.source.cell === "Q18")!.amount, 440_000, "the confirmed rows themselves are never edited");
+});
+
+test("book: a page holding the same numbers as the clean Excel reconciles exactly like it", () => {
+  const sales = B.rows.filter(isSale);
+  const dates = [...new Set(sales.map((r) => r.date))];
+  const amount = (d: string, ch: string) => sales.find((r) => r.date === d && r.channel === ch)?.amount ?? null;
+  const iso = (d: string) => d.split("-").reverse().join("/");
+  const book = readBookPages([{ name: "buku.jpg", page: 1,
+    days: dates.map((d, i) => ({ ...ok, line: i + 1, date: iso(d), cash: amount(d, "cash"), qris: amount(d, "qris") })),
+    expenses: B.rows.filter((r) => r.channel === "expense").map((r, i) => ({ ...ok, line: 100 + i, date: iso(r.date), note: r.item, amount: r.amount })) }]);
+  const fromBook = reconcile(book, bank), fromExcel = reconcile(B.rows, bank);
+  assert.deepEqual(fromBook.flags, fromExcel.flags);
+  assert.deepEqual(fromBook.days.map((d) => [d.date, d.cash, d.qris, d.status]), fromExcel.days.map((d) => [d.date, d.cash, d.qris, d.status]));
 });
 
 test("chat: an answer cut off by the token cap ends at its last complete sentence", () => {

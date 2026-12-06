@@ -1,7 +1,7 @@
-// Reconciler: matches the owner's Excel against the bank statement and flags
+// Reconciler: matches the owner's records (Excel or book photos) against the bank statement and flags
 // what doesn't add up. It proposes; the owner confirms or explains. It never
 // edits the owner's rows.
-import type { BankLine, LedgerRow, Source } from "./read.ts";
+import { isSale, type BankLine, type LedgerRow, type Source } from "./read.ts";
 import { locale, pick, type Lang } from "../i18n.ts";
 
 // ponytail: fixed QRIS fee, infer per provider from real statements once we have them.
@@ -45,11 +45,14 @@ const rp = (n: number) => "Rp" + Math.round(n).toLocaleString("id-ID");
 
 const addDays = (iso: string, n: number) => new Date(Date.parse(iso + "T00:00:00Z") + n * 864e5).toISOString().slice(0, 10);
 
-export function reconcile(rows: LedgerRow[], bank: BankLine[], lang: Lang = "id"): Reconciliation {
+// source: where the owner's records came from, so messages name it ("di Excel" or "di buku").
+export function reconcile(rows: LedgerRow[], bank: BankLine[], lang: Lang = "id", source: "excel" | "buku" = "excel"): Reconciliation {
   const t = pick(lang);
+  const book = source === "buku";
+  const inId = book ? "di buku" : "di Excel", inEn = book ? "in your book" : "in Excel";
   const shortDate = (iso: string) => new Date(iso + "T00:00:00Z").toLocaleDateString(locale(lang), { day: "numeric", month: "short", timeZone: "UTC" });
   const flags: Flag[] = [];
-  const sales = rows.filter((r) => r.channel !== "expense");
+  const sales = rows.filter(isSale);
 
   // 1. Rows typed twice: same sheet, identical content. Count them once from here on.
   const seen = new Map<string, LedgerRow[]>();
@@ -79,7 +82,9 @@ export function reconcile(rows: LedgerRow[], bank: BankLine[], lang: Lang = "id"
     flags.push({
       id: `blank-${r.date}-${r.channel}`, kind: "blank", severity: "selisih", dates: [r.date],
       title: r.channel === "cash" ? t(`Penjualan tunai ${shortDate(r.date)} kosong`, `Cash sales for ${shortDate(r.date)} are blank`) : t(`Penjualan QRIS ${shortDate(r.date)} kosong`, `QRIS sales for ${shortDate(r.date)} are blank`),
-      detail: t(`Sel ${r.source.cell} di sheet "${r.source.sheet}" tidak diisi.`, `Cell ${r.source.cell} on sheet "${r.source.sheet}" is empty.`),
+      detail: book
+        ? t(`Baris ${r.source.cell} di halaman ${r.source.sheet!.slice(1)} kosong.`, `Line ${r.source.cell} on page ${r.source.sheet!.slice(1)} is empty.`)
+        : t(`Sel ${r.source.cell} di sheet "${r.source.sheet}" tidak diisi.`, `Cell ${r.source.cell} on sheet "${r.source.sheet}" is empty.`),
       question: t("Berapa penjualan hari itu? Cek buku catatan atau foto halamannya.", "What were the sales that day? Check your sales book or a photo of the page."),
       excel: [r.source],
     });
@@ -105,9 +110,9 @@ export function reconcile(rows: LedgerRow[], bank: BankLine[], lang: Lang = "id"
     flags.push({
       id: `qris-${b.line}`, kind: "qris_mismatch", severity: "selisih", dates: covers,
       title: t(`QRIS ${covers.map(shortDate).join("–")} beda dengan bank`, `QRIS for ${covers.map(shortDate).join("–")} differs from the bank`),
-      detail: t(`Di Excel ${rp(gross)}, bank mencairkan ${rp(b.amount)} (setara ${rp(grossFromBank)} sebelum potongan ${(QRIS_FEE * 100).toLocaleString("id-ID")}%). Selisih ${rp(gross - grossFromBank)}.`,
-        `Excel shows ${rp(gross)}; the bank paid out ${rp(b.amount)} (${rp(grossFromBank)} before the ${(QRIS_FEE * 100).toLocaleString("en")}% fee). Difference: ${rp(gross - grossFromBank)}.`),
-      question: t("Angka di Excel salah ketik, atau ada pembayaran QRIS yang masuk ke rekening lain?", "Is the Excel figure a typo, or did a QRIS payment go to another account?"),
+      detail: t(`${book ? "Di buku" : "Di Excel"} ${rp(gross)}, bank mencairkan ${rp(b.amount)} (setara ${rp(grossFromBank)} sebelum potongan ${(QRIS_FEE * 100).toLocaleString("id-ID")}%). Selisih ${rp(gross - grossFromBank)}.`,
+        `${book ? "Your book shows" : "Excel shows"} ${rp(gross)}; the bank paid out ${rp(b.amount)} (${rp(grossFromBank)} before the ${(QRIS_FEE * 100).toLocaleString("en")}% fee). Difference: ${rp(gross - grossFromBank)}.`),
+      question: t(`Angka ${inId} salah tulis, atau ada pembayaran QRIS yang masuk ke rekening lain?`, `Is the figure ${inEn} a mistake, or did a QRIS payment go to another account?`),
       excel: cellsFor(covers, "qris"),
       bank: b,
     });
@@ -119,7 +124,7 @@ export function reconcile(rows: LedgerRow[], bank: BankLine[], lang: Lang = "id"
     flags.push({
       id: `qris-missing-${d}`, kind: "qris_missing", severity: "selisih", dates: [d],
       title: t(`QRIS ${shortDate(d)} tidak ada di mutasi bank`, `QRIS for ${shortDate(d)} is not on the bank statement`),
-      detail: t(`Excel mencatat ${rp(sum(d, "qris"))}, tapi tidak ada settlement yang mencakup tanggal ini.`, `Excel records ${rp(sum(d, "qris"))}, but no settlement covers this date.`),
+      detail: t(`${book ? "Buku" : "Excel"} mencatat ${rp(sum(d, "qris"))}, tapi tidak ada settlement yang mencakup tanggal ini.`, `${book ? "Your book" : "Excel"} records ${rp(sum(d, "qris"))}, but no settlement covers this date.`),
       question: t("Apakah QRIS ini masuk ke rekening lain?", "Did this QRIS income go to another account?"),
       excel: cellsFor([d], "qris"),
     });
@@ -142,8 +147,8 @@ export function reconcile(rows: LedgerRow[], bank: BankLine[], lang: Lang = "id"
       flags.push({
         id: `cash-${w.b.line}`, kind: "cash_week", severity: "cek", dates: w.window,
         title: t(`Setoran tunai ${shortDate(w.window[0])}–${shortDate(w.window.at(-1)!)} tidak seperti biasanya`, `Cash deposit for ${shortDate(w.window[0])}–${shortDate(w.window.at(-1)!)} is unusual`),
-        detail: t(`Biasanya kamu menyetor sekitar ${Math.round(cashRatio * 100)}% penjualan tunai. Minggu ini setoran ${rp(w.b.amount)} = ${Math.round(w.ratio * 100)}% dari ${rp(w.cash)} di Excel.`,
-          `You usually deposit about ${Math.round(cashRatio * 100)}% of cash sales. This week's deposit of ${rp(w.b.amount)} is ${Math.round(w.ratio * 100)}% of the ${rp(w.cash)} in Excel.`),
+        detail: t(`Biasanya kamu menyetor sekitar ${Math.round(cashRatio * 100)}% penjualan tunai. Minggu ini setoran ${rp(w.b.amount)} = ${Math.round(w.ratio * 100)}% dari ${rp(w.cash)} ${inId}.`,
+          `You usually deposit about ${Math.round(cashRatio * 100)}% of cash sales. This week's deposit of ${rp(w.b.amount)} is ${Math.round(w.ratio * 100)}% of the ${rp(w.cash)} ${inEn}.`),
         question: t("Ada penjualan tunai minggu ini yang belum dicatat, atau setorannya memang beda?", "Are some cash sales this week not recorded, or was the deposit really different?"),
         excel: cellsFor(w.window, "cash"),
         bank: w.b,
@@ -175,10 +180,10 @@ export function reconcile(rows: LedgerRow[], bank: BankLine[], lang: Lang = "id"
       .reduce<LedgerRow | undefined>((best, e) => (best && off(best) <= off(e) ? best : e), undefined);
     flags.push({
       id: `sup-${b.line}`, kind: "supplier_unmatched", severity: "cek", dates: [b.date],
-      title: t(`Pembayaran ke usaha lain ${shortDate(b.date)} tidak ada di Excel`, `Payment to a business on ${shortDate(b.date)} is not in Excel`),
+      title: t(`Pembayaran ke usaha lain ${shortDate(b.date)} tidak ada ${inId}`, `Payment to a business on ${shortDate(b.date)} is not ${inEn}`),
       detail: t(`${b.desc} ${rp(b.amount)} belum tercatat sebagai pengeluaran.`, `${b.desc} ${rp(b.amount)} is not recorded as an expense.`) +
-        (typo ? t(` Di Excel ada "${typo.item}" ${rp(typo.amount!)} (${shortDate(typo.date)}, sel ${typo.source.cell}), mungkin salah ketik.`,
-          ` Excel has "${typo.item}" for ${rp(typo.amount!)} (${shortDate(typo.date)}, cell ${typo.source.cell}); maybe a typo.`) : ""),
+        (typo ? t(` ${book ? "Di buku" : "Di Excel"} ada "${typo.item}" ${rp(typo.amount!)} (${shortDate(typo.date)}, ${book ? "baris" : "sel"} ${typo.source.cell}), mungkin salah ${book ? "tulis" : "ketik"}.`,
+          ` ${book ? "Your book" : "Excel"} has "${typo.item}" for ${rp(typo.amount!)} (${shortDate(typo.date)}, ${book ? "line" : "cell"} ${typo.source.cell}); maybe a typo.`) : ""),
       question: t("Ini belanja usaha? Kalau ya, tambahkan atau betulkan di catatan pengeluaran.", "Was this a business purchase? If so, add or fix it in your expense records."),
       excel: typo ? [typo.source] : [],
       bank: b,
@@ -188,9 +193,9 @@ export function reconcile(rows: LedgerRow[], bank: BankLine[], lang: Lang = "id"
   for (const b of bank.filter((b) => b.dir === "CR" && !ROUTINE(b) && b.kind !== "personal" && !repeats.has(b))) {
     flags.push({
       id: `in-${b.line}`, kind: "bank_only", severity: "cek", dates: [b.date],
-      title: t(`Uang masuk ${shortDate(b.date)} tidak ada di Excel`, `Money in on ${shortDate(b.date)} is not in Excel`),
-      detail: t(`${b.desc} ${rp(b.amount)} bukan settlement QRIS atau setoran tunai, dan tidak tercatat di Excel.`,
-        `${b.desc} ${rp(b.amount)} is not a QRIS settlement or cash deposit, and is not in Excel.`),
+      title: t(`Uang masuk ${shortDate(b.date)} tidak ada ${inId}`, `Money in on ${shortDate(b.date)} is not ${inEn}`),
+      detail: t(`${b.desc} ${rp(b.amount)} bukan settlement QRIS atau setoran tunai, dan tidak tercatat ${inId}.`,
+        `${b.desc} ${rp(b.amount)} is not a QRIS settlement or cash deposit, and is not ${inEn}.`),
       question: t("Uang ini dari mana: penjualan yang belum dicatat, pinjaman, atau uang pribadi? Petugas bank akan menanyakan uang masuk seperti ini.",
         "Where did this money come from: unrecorded sales, a loan, or personal money? A bank officer will ask about money in like this."),
       excel: [],

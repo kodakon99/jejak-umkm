@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { rp, useStore } from "@/lib/store";
+import { isSale } from "@/lib/engine/read";
 import { businessProfile, KUR_DOCUMENTS, SITE_VISIT } from "@/lib/engine/coach";
 import { partnerActivity } from "@/lib/engine/partners";
 import { kbliLine } from "@/lib/engine/kbli";
@@ -9,7 +10,11 @@ import { mapsLink } from "../map-pin";
 import { businessTypeLabel, fixText, fixOrigin, Icon } from "../ui";
 
 export default function Paket() {
-  const { rec, profile, gates, imported, rows, fixes, resolutions, now, t, fmtDate, fmtStamp, done, toggleDone } = useStore();
+  const { rec, profile, gates, imported, rows, fixes, resolutions, now, t, fmtDate, fmtStamp, done, toggleDone, book } = useStore();
+  // Where each figure came from, named for the officer: an Excel cell or a line in the photographed book.
+  const W = book
+    ? { cells: t("Baris buku", "Book lines"), cell: t("Baris buku", "Book line"), the: t("buku", "the book"), name: t("Buku", "Book") }
+    : { cells: t("Sel Excel", "Excel cells"), cell: t("Sel Excel", "Excel cell"), the: t("Excel", "the Excel"), name: "Excel" };
   const [full, setFull] = useState(false);
   const STATUS = { cocok: t("Cocok", "Matches"), selisih: t("Selisih", "Difference"), cek: t("Perlu dicek", "Worth a look"), menunggu: t("Belum bisa dicek", "Can't check yet") };
 
@@ -20,8 +25,8 @@ export default function Paket() {
         <div className="empty-state">
           <b>{t("Paket dibuat dari catatan yang sudah dicocokkan", "The pack is built from matched records")}</b>
           <p>{t(
-            "Impor Excel dan mutasi rekening dulu, lalu cek setiap selisih. Paket ini hanya menyusun yang kamu catat, tidak menambah atau mengubah angka.",
-            "Import your Excel and bank statement first, then check every difference. The pack only organises what you recorded; it never adds or changes a number.")}</p>
+            "Impor rekap Excel atau foto buku dan mutasi rekening dulu, lalu cek setiap selisih. Paket ini hanya menyusun yang kamu catat, tidak menambah atau mengubah angka.",
+            "Import your Excel recap or book photos and your bank statement first, then check every difference. The pack only organises what you recorded; it never adds or changes a number.")}</p>
           <div className="btn-row"><Link className="btn" href="/impor"><Icon name="upload" />{t("Impor sekarang", "Import now")}</Link></div>
         </div>
       </>
@@ -34,7 +39,7 @@ export default function Paket() {
     const ds = rec.days.filter((d) => d.date.startsWith(m));
     return { m, cash: ds.reduce((s, d) => s + d.cash, 0), qris: ds.reduce((s, d) => s + d.qris, 0), cocok: ds.filter((d) => d.status === "cocok").length, n: ds.length };
   });
-  const cellsFor = (date: string) => rows.filter((r) => r.date === date && r.channel !== "expense").map((r) => r.source.cell);
+  const cellsFor = (date: string) => rows.filter((r) => r.date === date && isSale(r)).map((r) => r.source.cell);
   const open = rec.flags.filter((f) => !resolutions[f.id]).length;
   const synthetic = /owner_recap_template|bank_statement_sample/.test(imported.excelFile + imported.bankFile);
   const name = profile.businessName || t("Usaha", "Business");
@@ -49,7 +54,7 @@ export default function Paket() {
       : { tone: "ok", text: rec.flags.length ? t("Semua selisih sudah dijelaskan.", "Every difference is explained.") : t("Tidak ada selisih.", "No differences.") },
     ...(!profile.businessName.trim() ? [{ tone: "warn" as const, text: t("Nama usaha belum diisi. Paket tertulis “Usaha”.", "Business name is missing. The pack says “Business”."), href: "/kenalan", go: t("Isi di Kenalan", "Fill in on About") }] : []),
     ...(partners.length === 0 ? [{ tone: "warn" as const, text: t("Supplier atau pembeli belum diisi. Petugas biasanya menelepon salah satunya.", "No supplier or buyer yet. Officers usually phone one of them."), href: "/kenalan", go: t("Isi di Kenalan", "Fill in on About") }] : []),
-    ...(fixes.length ? [{ tone: "ok" as const, text: t(`${fixes.length} perbaikan Excel tercatat di paket.`, `${fixes.length} Excel ${fixes.length === 1 ? "fix is" : "fixes are"} recorded in the pack.`) }] : []),
+    ...(fixes.length ? [{ tone: "ok" as const, text: t(`${fixes.length} perbaikan ${W.the} tercatat di paket.`, `${fixes.length} ${book ? "book" : "Excel"} ${fixes.length === 1 ? "fix is" : "fixes are"} recorded in the pack.`) }] : []),
     ...(synthetic ? [{ tone: "warn" as const, text: t("Ini data contoh. Impor file kamu sendiri sebelum dibawa ke bank.", "This is sample data. Import your own files before taking it to the bank."), href: "/impor", go: t("Impor", "Import") }] : []),
   ];
   const gaps = checks.filter((c) => c.tone === "warn").length;
@@ -57,7 +62,7 @@ export default function Paket() {
     { id: "pack-doc", title: t("Dokumen yang dibawa", "Documents to bring"), items: KUR_DOCUMENTS(t) },
     { id: "pack-visit", title: t("Siap-siap kunjungan petugas", "Getting ready for the officer's visit"), items: SITE_VISIT(t) },
   ];
-  const FOUND = { both: t("Bank dan Excel", "Bank and Excel"), bank: t("Hanya di bank", "Bank only"), excel: t("Hanya di Excel", "Excel only") };
+  const FOUND = { both: t(`Bank dan ${W.the}`, `Bank and ${W.name}`), bank: t("Hanya di bank", "Bank only"), excel: t(`Hanya di ${W.the}`, `${W.name} only`) };
 
   return (
     <>
@@ -83,7 +88,9 @@ export default function Paket() {
         </section>
         <div className="pack-preview-head">
           <h2>{t("Pratinjau: yang dibaca petugas", "Preview: what the officer reads")}</h2>
-          <p className="small">{t("Setiap angka harian menunjuk ke sel Excel dan baris mutasi, jadi petugas bisa mengambil sampel dalam hitungan menit.",
+          <p className="small">{book ? t("Setiap angka harian menunjuk ke baris di buku dan baris mutasi, jadi petugas bisa mengambil sampel dalam hitungan menit.",
+            "Every daily figure points to its line in the book and its statement line, so the officer can sample it in minutes.")
+            : t("Setiap angka harian menunjuk ke sel Excel dan baris mutasi, jadi petugas bisa mengambil sampel dalam hitungan menit.",
             "Every daily figure points to its Excel cell and statement line, so the officer can sample it in minutes.")}</p>
         </div>
       </div>
@@ -125,7 +132,7 @@ export default function Paket() {
             "QRIS cair H+1 kerja (Jumat–Minggu cair Senin) setelah potongan. Tunai disetor mingguan, jadi dicocokkan per minggu.",
             "QRIS is paid out the next working day (Friday–Sunday on Monday), net of the fee. Cash is deposited weekly, so it is matched per week.")}</p>
           <div className="tbl-wrap"><table className="tbl">
-            <thead><tr><th>{t("Tanggal", "Date")}</th><th className="num">{t("Tunai", "Cash")}</th><th className="num">QRIS</th><th>{t("Baris mutasi", "Statement lines")}</th><th>{t("Sel Excel", "Excel cells")}</th><th>Status</th></tr></thead>
+            <thead><tr><th>{t("Tanggal", "Date")}</th><th className="num">{t("Tunai", "Cash")}</th><th className="num">QRIS</th><th>{t("Baris mutasi", "Statement lines")}</th><th>{W.cells}</th><th>Status</th></tr></thead>
             <tbody>{rec.days.map((d) => (
               <tr key={d.date}>
                 <td>{fmtDate(d.date)}</td>
@@ -141,7 +148,7 @@ export default function Paket() {
 
         <div className="section">
           <h2>{t("Selisih dan penjelasan pemilik", "Differences and the owner's explanations")}</h2>
-          {rec.flags.length === 0 ? <p>{t("Tidak ada selisih antara Excel dan mutasi rekening.", "No differences between the Excel and the bank statement.")}</p> : (
+          {rec.flags.length === 0 ? <p>{t(`Tidak ada selisih antara ${W.the} dan mutasi rekening.`, `No differences between ${W.the} and the bank statement.`)}</p> : (
             <table className="tbl">
               <tbody>{rec.flags.map((f) => {
                 const r = resolutions[f.id];
@@ -149,7 +156,7 @@ export default function Paket() {
                   <tr key={f.id}>
                     <td><b>{f.title}</b><br /><span className="small">{f.detail}</span></td>
                     <td style={{ width: "40%" }}>{r
-                      ? <>{r.kind === "betulkan" ? t("Excel akan dibetulkan", "Excel will be fixed") : t("Penjelasan", "Explanation")}: {r.note || t("(tanpa catatan)", "(no note)")}<br /><span className="small">{t("Dicatat", "Recorded")} {fmtStamp(r.at)}</span></>
+                      ? <>{r.kind === "betulkan" ? t(`${W.name} akan dibetulkan`, `${W.name} will be fixed`) : t("Penjelasan", "Explanation")}: {r.note || t("(tanpa catatan)", "(no note)")}<br /><span className="small">{t("Dicatat", "Recorded")} {fmtStamp(r.at)}</span></>
                       : <span style={{ color: "var(--merah)", fontWeight: 700 }}>{t("Belum dijelaskan", "Not explained")}</span>}</td>
                   </tr>
                 );
@@ -160,7 +167,7 @@ export default function Paket() {
 
         {fixes.length > 0 && (
           <div className="section">
-            <h2>{t("Yang dibetulkan pemilik di Excel", "What the owner corrected in the Excel")}</h2>
+            <h2>{t(`Yang dibetulkan pemilik di ${W.the}`, `What the owner corrected in ${W.the}`)}</h2>
             <table className="tbl"><tbody>{fixes.map((f, i) => (
               <tr key={i}><td>{fixText(t, f)}</td><td className="small">{fixOrigin(t, f)}</td><td className="small">{fmtStamp(f.at)}</td></tr>
             ))}</tbody></table>
@@ -186,10 +193,10 @@ export default function Paket() {
               {(p.address || p.lat != null) && <p className="small"><a href={mapsLink(p)} target="_blank" rel="noreferrer">{p.address || t("Lihat lokasi di peta", "See location on map")}</a></p>}
               <p className="small">{txns.length
                 ? t(`${txns.length} transaksi`, `${txns.length} ${txns.length === 1 ? "transaction" : "transactions"}`) + (totalOut ? ` · ${t("dibayar", "paid out")} ${rp(totalOut)}` : "") + (totalIn ? ` · ${t("diterima", "received")} ${rp(totalIn)}` : "")
-                : t("Tidak ada transaksi atas nama ini di mutasi atau Excel.", "No transactions under this name in the statement or Excel.")}</p>
+                : t(`Tidak ada transaksi atas nama ini di mutasi atau ${W.the}.`, `No transactions under this name in the statement or ${W.the}.`)}</p>
               {txns.length > 0 && (
                 <div className="tbl-wrap"><table className="tbl">
-                  <thead><tr><th>{t("Tanggal", "Date")}</th><th>{t("Keterangan", "Description")}</th><th className="num">{t("Nominal", "Amount")}</th><th>{t("Baris mutasi", "Statement line")}</th><th>{t("Sel Excel", "Excel cell")}</th><th>{t("Ditemukan di", "Found in")}</th></tr></thead>
+                  <thead><tr><th>{t("Tanggal", "Date")}</th><th>{t("Keterangan", "Description")}</th><th className="num">{t("Nominal", "Amount")}</th><th>{t("Baris mutasi", "Statement line")}</th><th>{W.cell}</th><th>{t("Ditemukan di", "Found in")}</th></tr></thead>
                   <tbody>{txns.map((x, j) => (
                     <tr key={j}>
                       <td>{fmtDate(x.date)}</td>

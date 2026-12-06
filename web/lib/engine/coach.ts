@@ -134,8 +134,8 @@ function todo(g: GateResult, c: PlanContext): Todo {
     }
     case "operating":
       return { todo: [
-        fact(t(`${name} baru berjalan ${a.monthsOperating} bulan. Sampai ${g.readyDate ? c.month(g.readyDate) : "6 bulan"}, catat penjualan setiap hari di Excel.`,
-          `${name} has run for ${a.monthsOperating} months. Until ${g.readyDate ? c.month(g.readyDate) : "it reaches 6 months"}, record every day's sales in Excel.`)),
+        fact(t(`${name} baru berjalan ${a.monthsOperating} bulan. Sampai ${g.readyDate ? c.month(g.readyDate) : "6 bulan"}, catat penjualan setiap hari, di buku atau Excel.`,
+          `${name} has run for ${a.monthsOperating} months. Until ${g.readyDate ? c.month(g.readyDate) : "it reaches 6 months"}, record every day's sales, in a book or in Excel.`)),
         fact(t("Setor ke rekening yang sama setiap minggu, supaya riwayat usahanya terlihat di rekening koran.", "Deposit into the same account every week, so the business history shows on the statement.")),
       ] };
     case "statements": {
@@ -153,19 +153,19 @@ function todo(g: GateResult, c: PlanContext): Todo {
     case "sales_evidence": {
       if (!c.bank) return {
         todo: [act("import", c.business.records === "buku"
-          ? t("Salin penjualan harian dari buku ke Excel (tanggal, tunai, QRIS), lalu impor bersama mutasi bank.", "Copy daily sales from the book into Excel (date, cash, QRIS), then import it with your bank statement.")
+          ? t("Foto halaman rekap harian di bukumu (tanggal, tunai, QRIS, pengeluaran), lalu impor bersama mutasi bank.", "Photograph the daily recap pages in your book (date, cash, QRIS, expenses), then import them with your bank statement.")
           : t("Impor Excel penjualan dan mutasi bank, supaya kami bisa mencocokkan per hari.", "Import your sales Excel and bank statement so we can match them day by day."))],
         link: { href: "/impor", label: t("Impor sekarang", "Import now") },
       };
-      if (!c.rec) return { todo: [act("confirm", t("Konfirmasi kolom Excel di langkah Impor supaya pencocokan bisa dimulai.", "Confirm the Excel columns on the Import step so matching can start."))], link: { href: "/impor", label: t("Lanjutkan impor", "Continue importing") } };
+      if (!c.rec) return { todo: [act("confirm", t("Periksa hasil bacaan di langkah Impor supaya pencocokan bisa dimulai.", "Check what Jejak read on the Import step so matching can start."))], link: { href: "/impor", label: t("Lanjutkan impor", "Continue importing") } };
       const out: Item[] = [];
       const matched = months(c.rec.days.filter((d) => d.status === "cocok").map((d) => d.date));
       if (matched.length < 3) {
         const first = (matched[0] ?? c.today.slice(0, 7)) + "-01";
         const need = Array.from({ length: 3 - matched.length }, (_, i) => c.month(addMonths(first, -(i + 1)))).reverse();
         out.push(matched.length
-          ? act("months", t(`Baru ${list(matched.map((m) => c.month(m + "-01")))} yang cocok dengan bank. Impor juga ${list(need)}, Excel dan mutasinya.`,
-              `Only ${list(matched.map((m) => c.month(m + "-01")))} ${matched.length === 1 ? "matches" : "match"} the bank so far. Also import ${list(need)}, both the Excel and the statement.`))
+          ? act("months", t(`Baru ${list(matched.map((m) => c.month(m + "-01")))} yang cocok dengan bank. Impor juga ${list(need)}, catatan penjualan dan mutasinya.`,
+              `Only ${list(matched.map((m) => c.month(m + "-01")))} ${matched.length === 1 ? "matches" : "match"} the bank so far. Also import ${list(need)}, both your sales records and the statement.`))
           : fact(t("Belum ada bulan yang cocok penuh dengan bank. Mulai dari selisih di bawah.", "No month fully matches the bank yet. Start with the differences below.")));
       }
       // The days themselves are listed in "Days to check" on the match page; they leave it once fixed or explained.
@@ -215,8 +215,8 @@ export function visitPrep(c: PlanContext): Todo {
   if (noPhone.length) out.push(act("phone", t(`Lengkapi nomor HP ${list(noPhone)}.`, `Add a phone number for ${list(noPhone)}.`)));
   if (c.bank) {
     const missing = partnerActivity(named, c.bank, c.rows).filter((x) => !x.txns.length).map((x) => x.partner.name.trim());
-    if (missing.length) out.push(act("spelling", t(`${list(missing)} tidak ditemukan di mutasi atau Excel. Cek ejaannya, atau bayar mereka lewat transfer supaya tercatat.`,
-      `${list(missing)} ${missing.length === 1 ? "isn't" : "aren't"} in your statement or Excel. Check the spelling, or pay them by transfer so it is on record.`)));
+    if (missing.length) out.push(act("spelling", t(`${list(missing)} tidak ditemukan di mutasi atau catatanmu. Cek ejaannya, atau bayar mereka lewat transfer supaya tercatat.`,
+      `${list(missing)} ${missing.length === 1 ? "isn't" : "aren't"} in your statement or records. Check the spelling, or pay them by transfer so it is on record.`)));
   }
   if (named.length) out.push(act("tell", t(`Kabari ${list(named.map((p) => p.name.trim()))} bahwa petugas bank mungkin menelepon untuk menanyakan usahamu.`,
     `Let ${list(named.map((p) => p.name.trim()))} know a bank officer may phone to ask about your business.`)));

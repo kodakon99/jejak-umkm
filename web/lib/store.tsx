@@ -1,7 +1,7 @@
 "use client";
 // One session store for the owner's data. Lives in the browser only; the one thing that leaves is a Google Maps lookup when the owner opens the map (app/map-pin.tsx).
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { readExcel, type BankLine, type LedgerRow, type SheetMapping, type Source } from "./engine/read.ts";
+import { applyBookFixes, readBookPages, readExcel, type BankLine, type BookPage, type LedgerRow, type SheetMapping, type Source } from "./engine/read.ts";
 import { reconcile, type Reconciliation } from "./engine/reconcile.ts";
 import { evaluate, type Answers, type Readiness } from "./engine/gates.ts";
 import type { Partner } from "./engine/partners.ts";
@@ -31,6 +31,8 @@ export type Imported = {
   // The uploaded Excel (base64), so fixes can be applied to it. Missing in older drafts.
   // ponytail: kept in localStorage (~5 MB cap); move to IndexedDB if owners upload big workbooks.
   excelData?: string;
+  // Book photos instead of Excel: the rows the owner checked and confirmed (photos themselves are never kept).
+  pages?: BookPage[];
   confirmed: boolean;
 };
 
@@ -71,7 +73,9 @@ function migrate(s: State): State {
 }
 
 type Store = State & {
-  rows: LedgerRow[]; // the Excel rows after the owner's fixes
+  rows: LedgerRow[]; // the Excel or book rows after the owner's fixes
+  book: boolean; // the records came from book photos, not Excel
+  src: { name: string; in: string }; // "Excel" / "buku", "di Excel" / "di buku", in the current language
   rec: Reconciliation | null;
   recError: boolean; // reconcile threw on this import (e.g. a draft saved by an older version)
   readiness: Readiness;
@@ -84,6 +88,7 @@ type Store = State & {
   setProfile: (p: Partial<Profile>) => void;
   setGates: (g: Partial<GateAnswers>) => void;
   importFiles: (excel: { name: string; data: ArrayBuffer }, bank: { name: string; lines: BankLine[] }) => void;
+  importBook: (pages: BookPage[], bank: { name: string; lines: BankLine[] }) => void;
   confirmMapping: () => void;
   resolve: (flagId: string, r: Omit<Resolution, "at"> | null) => void;
   addFix: (f: DistributiveOmit<Fix, "at">) => void;
@@ -134,6 +139,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   // Re-read the fixed file rather than patching rows, so the app sees exactly what the download holds.
   const rows = useMemo(() => {
     const im = state.imported;
+    if (im?.pages && state.fixes.length) return applyBookFixes(im.rows, state.fixes);
     if (!im?.excelData || !state.fixes.length) return im?.rows ?? [];
     try {
       return readExcel(im.excelFile, new Uint8Array(writeWorkbook(applyFixes(fromB64(im.excelData), state.fixes)))).rows;
@@ -144,7 +150,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const { rec, recError } = useMemo(() => {
     if (!state.imported?.confirmed) return { rec: null, recError: false };
     try {
-      return { rec: reconcile(rows, state.imported.bank, state.lang), recError: false };
+      return { rec: reconcile(rows, state.imported.bank, state.lang, state.imported.pages ? "buku" : "excel"), recError: false };
     } catch {
       return { rec: null, recError: true };
     }
@@ -160,6 +166,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const store: Store = {
     ...state, rows, rec, recError, readiness, openFlags, now, ready: loaded,
+    book: !!state.imported?.pages,
+    src: state.imported?.pages
+      ? { name: pick(state.lang)("buku", "your book"), in: pick(state.lang)("di buku", "in your book") }
+      : { name: "Excel", in: pick(state.lang)("di Excel", "in Excel") },
     accept: () => setState((s) => ({ ...s, accepted: { version: TERMS_VERSION, at: new Date().toISOString() } })),
     t: pick(state.lang),
     fmtDate: (iso, opts) => fmtDate(iso, opts, state.lang),
@@ -179,6 +189,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         },
       }));
     },
+    importBook: (pages, bank) =>
+      setState((s) => ({
+        ...s,
+        resolutions: {},
+        fixes: [],
+        imported: {
+          excelFile: pages.map((p) => p.name).join(", "), bankFile: bank.name,
+          rows: readBookPages(pages), mappings: [], skipped: [], bank: bank.lines, pages, confirmed: false,
+        },
+      })),
     confirmMapping: () => setState((s) => (s.imported ? { ...s, imported: { ...s.imported, confirmed: true } } : s)),
     resolve: (id, r) =>
       setState((s) => {

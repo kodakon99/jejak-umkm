@@ -14,7 +14,7 @@ export const TOPICS: Topic[] = ["hasil", "langkah", "selisih", "paket", "aplikas
 export const topicLabel = (t: T, topic: Topic) => ({
   hasil: t("Hasil cek kesiapanku", "My readiness result"),
   langkah: t("Satu langkah di rencanaku", "A step in my plan"),
-  selisih: t("Selisih Excel dan bank", "Excel and bank differences"),
+  selisih: t("Selisih catatan dan bank", "Differences with the bank"),
   paket: t("Paket bukti dan kunjungan bank", "Evidence pack and the bank visit"),
   aplikasi: t("Cara pakai Jejak", "Using Jejak"),
 })[topic];
@@ -79,7 +79,7 @@ export function quickAnswers(i: ChatInput, topic: Topic, stepId?: string): { q: 
       { q: t("Kenapa tunai hanya dicek per minggu?", "Why is cash only checked by week?"),
         a: t("Uang tunai biasanya disetor ke bank seminggu sekali, jadi satu setoran mencakup penjualan beberapa hari. Karena itu tunai dicocokkan per minggu, bukan per hari.", "Cash is usually deposited once a week, so one deposit covers several days of sales. That's why cash is matched by week, not by day.") },
       { q: t("Apa bedanya Betulkan dan Jelaskan?", "What's the difference between Fix and Explain?"),
-        a: t("Betulkan kalau Excel-mu salah ketik: Jejak mengubah salinan Excel-mu. Jelaskan kalau angkanya memang benar, misalnya QRIS masuk ke rekening lain. Semuanya tercatat di paket bukti.", "Fix when your Excel has a typo: Jejak changes a copy of your Excel. Explain when the figure is right, for example a QRIS payment went to another account. Both are recorded in the evidence pack.") },
+        a: t("Betulkan kalau catatanmu salah tulis: Jejak mengubah salinan Excel-mu, atau angka buku yang sudah kamu periksa (buku dan fotonya tidak berubah). Jelaskan kalau angkanya memang benar, misalnya QRIS masuk ke rekening lain. Semuanya tercatat di paket bukti.", "Fix when your records have a mistake: Jejak changes a copy of your Excel, or the book figures you checked (the book and its photos don't change). Explain when the figure is right, for example a QRIS payment went to another account. Both are recorded in the evidence pack.") },
     ];
   }
   if (topic === "paket") return [

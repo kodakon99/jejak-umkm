@@ -17,6 +17,9 @@ export type LedgerRow = {
   confidence: number;
 };
 
+// Sales are cash and QRIS; expenses are not.
+export const isSale = (r: LedgerRow) => r.channel === "cash" || r.channel === "qris";
+
 export type Field = "date" | "cash" | "qris" | "desc" | "in" | "out" | "amount";
 
 export type SheetMapping = {
@@ -234,6 +237,60 @@ export function readBankPdf(file: string, pages: PdfText[][]): BankLine[] {
       const time = band.map((i) => i.str.trim().match(/^(\d{2}:\d{2}(?::\d{2})?) WIB$/)?.[1]).find(Boolean);
       out.push({ ...bankLine(file, Number(a.str), date, desc, Math.abs(toAmount(s) ?? 0), s.startsWith("+") ? "CR" : "DB"), time });
     });
+  }
+  return out;
+}
+
+// ---------- book page photos (read by Claude, then checked and confirmed by the owner) ----------
+
+// A page is a daily recap, like the Excel template: one row per day (cash, QRIS) and the expenses.
+// The written Total is ignored. "unsure" is the reader admitting doubt; the owner settles it in the review.
+type Doubt = { line: number; unsure: boolean; unsure_why: string; unsure_why_en?: string }; // _en: the bundled sample carries both languages
+export type BookDay = Doubt & { date: string; cash: number | null; qris: number | null };
+export type BookExpense = Doubt & { date: string; note: string; amount: number | null };
+export type BookPage = { name: string; page: number; days: BookDay[]; expenses: BookExpense[] };
+
+// The same rows an Excel recap gives, each citing its photo the way Excel cites a cell: page, then the
+// figure's column as headed in the book (T = Tunai, Q = QRIS, P = Pengeluaran) and its line. "p1 Q9" is page 1, QRIS, line 9.
+export function readBookPages(pages: BookPage[]): LedgerRow[] {
+  return pages.flatMap((p) => {
+    const src = (col: "T" | "Q" | "P", line: number) => ({ file: p.name, sheet: `p${p.page}`, cell: `${col}${line}` });
+    const sales = p.days.flatMap((d): LedgerRow[] => {
+      const date = toIsoDate(d.date);
+      if (!date) return [];
+      const base = { date, sig: `${p.page}|${d.line}`, confidence: 1 };
+      return [
+        { ...base, channel: "cash", amount: d.cash, item: "Penjualan tunai", source: src("T", d.line) },
+        { ...base, channel: "qris", amount: d.qris, item: "Penjualan QRIS", source: src("Q", d.line) },
+      ];
+    });
+    const spent = p.expenses.flatMap((e): LedgerRow[] => {
+      const date = toIsoDate(e.date);
+      return date ? [{ date, channel: "expense", amount: e.amount, item: e.note || "Pengeluaran", sig: `${p.page}|${e.line}|x`, confidence: 1, source: src("P", e.line) }] : [];
+    });
+    return [...sales, ...spent];
+  });
+}
+
+// Where a book's added expenses go: not a real sheet, just the target the match page's "add this payment" fix needs.
+export const BOOK_EXPENSES: SheetMapping = {
+  sheet: "+", kind: "expense", headerRow: 0,
+  columns: { date: { col: "date", header: "Tanggal" }, desc: { col: "desc", header: "Keterangan" }, amount: { col: "amount", header: "Jumlah" } },
+};
+
+// The owner's fixes on a book import, applied to the confirmed rows (the paper and photo are never touched),
+// so matching re-runs on the corrected figures exactly as it does on a fixed Excel copy.
+type BookFix = { sheet: string } & ({ set: { cell: string; to: number | null } } | { addRow: { cols: Record<string, string | number> } } | { dropRow: number });
+export function applyBookFixes(rows: LedgerRow[], fixes: BookFix[], file = "Jejak"): LedgerRow[] {
+  let out = rows.map((r) => ({ ...r }));
+  let added = 0;
+  for (const f of fixes) {
+    if ("set" in f) out = out.map((r) => (r.source.sheet === f.sheet && r.source.cell === f.set.cell ? { ...r, amount: f.set.to } : r));
+    else if ("addRow" in f) {
+      const c = f.addRow.cols;
+      added++;
+      out.push({ date: String(c.date), channel: "expense", amount: Number(c.amount), item: String(c.desc ?? "Pengeluaran"), sig: `+|${added}`, confidence: 1, source: { file, sheet: "+", cell: `P${added}` } });
+    }
   }
   return out;
 }

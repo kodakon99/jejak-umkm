@@ -1,0 +1,348 @@
+{
+ "note": "Read from the owner's two photos by /api/baca-buku (first read with Claude Opus 5.5); every figure checked by hand against the page.",
+ "pages": [
+  {
+   "name": "buku_hal1.jpg",
+   "page": 1,
+   "photo": "/samples/buku_hal1.jpg",
+   "days": [
+    {
+     "line": 1,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "01/11/2026",
+     "cash": 437000,
+     "qris": 154000
+    },
+    {
+     "line": 2,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "02/11/2026",
+     "cash": 390000,
+     "qris": 110000
+    },
+    {
+     "line": 3,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "03/11/2026",
+     "cash": 515000,
+     "qris": 60000
+    },
+    {
+     "line": 4,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "04/11/2026",
+     "cash": 473000,
+     "qris": 30000
+    },
+    {
+     "line": 5,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "05/11/2026",
+     "cash": 250000,
+     "qris": 100000
+    },
+    {
+     "line": 6,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "06/11/2026",
+     "cash": 330000,
+     "qris": 320000
+    },
+    {
+     "line": 7,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "07/11/2026",
+     "cash": 400000,
+     "qris": 170000
+    },
+    {
+     "line": 8,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "08/11/2026",
+     "cash": 527000,
+     "qris": 230000
+    },
+    {
+     "line": 9,
+     "unsure": true,
+     "unsure_why": "Angka QRIS kurang jelas, terbaca 80.000",
+     "date": "09/11/2026",
+     "cash": 660000,
+     "qris": 80000,
+     "unsure_why_en": "QRIS figure is unclear; read as 80,000"
+    },
+    {
+     "line": 10,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "10/11/2026",
+     "cash": 230000,
+     "qris": 90000
+    },
+    {
+     "line": 11,
+     "unsure": true,
+     "unsure_why": "Angka tunai agak tidak jelas, terbaca 240.000",
+     "date": "11/11/2026",
+     "cash": 240000,
+     "qris": 75000,
+     "unsure_why_en": "Cash figure is a little unclear; read as 240,000"
+    },
+    {
+     "line": 12,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "12/11/2026",
+     "cash": 350000,
+     "qris": 66000
+    },
+    {
+     "line": 13,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "13/11/2026",
+     "cash": 421000,
+     "qris": 120000
+    },
+    {
+     "line": 14,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "14/11/2026",
+     "cash": 500000,
+     "qris": 439000
+    },
+    {
+     "line": 15,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "15/11/2026",
+     "cash": 525000,
+     "qris": 110000
+    },
+    {
+     "line": 16,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "16/11/2026",
+     "cash": 630000,
+     "qris": 90000
+    },
+    {
+     "line": 17,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "17/11/2026",
+     "cash": 710000,
+     "qris": 20000
+    },
+    {
+     "line": 18,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "18/11/2026",
+     "cash": 150000,
+     "qris": 440000
+    },
+    {
+     "line": 19,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "19/11/2026",
+     "cash": 430000,
+     "qris": 220000
+    },
+    {
+     "line": 20,
+     "unsure": true,
+     "unsure_why": "Angka QRIS tulisannya kurang rapi, terbaca 280.000",
+     "date": "20/11/2026",
+     "cash": 220000,
+     "qris": 280000,
+     "unsure_why_en": "QRIS figure is untidy; read as 280,000"
+    },
+    {
+     "line": 21,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "21/11/2026",
+     "cash": 220000,
+     "qris": 390000
+    }
+   ],
+   "expenses": [
+    {
+     "line": 1,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "01/11/2026",
+     "note": "Token PLN",
+     "amount": 200000
+    },
+    {
+     "line": 3,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "03/11/2026",
+     "note": "Gas elpiji",
+     "amount": 75000
+    },
+    {
+     "line": 6,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "06/11/2026",
+     "note": "Belanja",
+     "amount": 150000
+    },
+    {
+     "line": 12,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "12/11/2026",
+     "note": "Belanja",
+     "amount": 230000
+    },
+    {
+     "line": 14,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "14/11/2026",
+     "note": "Upah pembantu",
+     "amount": 175000
+    },
+    {
+     "line": 18,
+     "unsure": true,
+     "unsure_why": "Angka pengeluaran kurang jelas, terbaca 100.000",
+     "date": "18/11/2026",
+     "note": "Belanja",
+     "amount": 100000,
+     "unsure_why_en": "Expense figure is unclear; read as 100,000"
+    }
+   ]
+  },
+  {
+   "name": "buku_hal2.jpg",
+   "page": 2,
+   "photo": "/samples/buku_hal2.jpg",
+   "days": [
+    {
+     "line": 1,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "22/11/2026",
+     "cash": 270000,
+     "qris": 80000
+    },
+    {
+     "line": 2,
+     "unsure": true,
+     "unsure_why": "Angka bulan pada tanggal kurang jelas (seperti 'H'), dibaca 11 dari urutan baris",
+     "date": "23/11/2026",
+     "cash": 315000,
+     "qris": 300000,
+     "unsure_why_en": "The month in the date is unclear (looks like 'H'); read as 11 from the row order"
+    },
+    {
+     "line": 3,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "24/11/2026",
+     "cash": 310000,
+     "qris": 275000
+    },
+    {
+     "line": 4,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "25/11/2026",
+     "cash": 280000,
+     "qris": 52000
+    },
+    {
+     "line": 5,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "26/11/2026",
+     "cash": 150000,
+     "qris": 60000
+    },
+    {
+     "line": 6,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "27/11/2026",
+     "cash": 130000,
+     "qris": 200000
+    },
+    {
+     "line": 7,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "28/11/2026",
+     "cash": 420000,
+     "qris": 210000
+    },
+    {
+     "line": 8,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "29/11/2026",
+     "cash": 510000,
+     "qris": 420000
+    },
+    {
+     "line": 9,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "30/11/2026",
+     "cash": 340000,
+     "qris": 90000
+    }
+   ],
+   "expenses": [
+    {
+     "line": 3,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "24/11/2026",
+     "note": "Belanja",
+     "amount": 330000
+    },
+    {
+     "line": 6,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "27/11/2026",
+     "note": "Bayar Air",
+     "amount": 100000
+    },
+    {
+     "line": 7,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "28/11/2026",
+     "note": "Infak",
+     "amount": 75000
+    },
+    {
+     "line": 9,
+     "unsure": false,
+     "unsure_why": "",
+     "date": "30/11/2026",
+     "note": "Belanja",
+     "amount": 200000
+    }
+   ]
+  }
+ ]
+}
