@@ -1,16 +1,19 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { readBankCsv, readBankPdf, type BankLine } from "@/lib/engine/read";
+import { isSale, readBankCsv, readBankPdf, type BankLine } from "@/lib/engine/read";
 import { pdfText } from "@/lib/pdf";
 import { rp, useStore } from "@/lib/store";
-import { Icon, Req } from "../ui";
+import { Choice, Icon, Req } from "../ui";
+import { BookImport } from "./buku";
 
 type Which = "excel" | "bank";
 const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
 
 export default function Impor() {
-  const { imported, importFiles, confirmMapping, recError, t, fmtDate } = useStore();
+  const { imported, importFiles, importBook, confirmMapping, recError, t, fmtDate } = useStore();
+  const [chosen, setMode] = useState<"excel" | "buku" | null>(null);
+  const mode = chosen ?? (imported?.pages ? "buku" : "excel");
   const router = useRouter();
   const excelRef = useRef<HTMLInputElement>(null);
   const bankRef = useRef<HTMLInputElement>(null);
@@ -79,6 +82,7 @@ export default function Impor() {
   function picked1(which: Which) {
     const name = input(which)?.files?.[0]?.name ?? "";
     setPicked((p) => ({ ...p, [which]: name }));
+    if (mode === "buku") return; // photos are read only after the owner agrees to send them
     const x = excelRef.current?.files?.[0];
     const b = bankRef.current?.files?.[0];
     const keepX = !x && imported?.excelData ? { name: imported.excelFile, data: fromB64(imported.excelData) } : null;
@@ -98,11 +102,20 @@ export default function Impor() {
       return [{ name, data: await x.arrayBuffer() }, { name: "bank_statement_sample.csv", lines: readBankCsv("bank_statement_sample.csv", await b.text()) }];
     });
 
-  const salesRows = imported?.rows.filter((r) => r.channel !== "expense") ?? [];
+  // Book mode: the bank file picked here, or the one already imported.
+  const getBank = async () => {
+    const f = bankRef.current?.files?.[0];
+    if (f) return { name: f.name, lines: await readBank(f) };
+    return imported ? { name: imported.bankFile, lines: imported.bank } : null;
+  };
+
+  const salesRows = imported?.rows.filter(isSale) ?? [];
   const business = imported?.bank.filter((b) => b.business) ?? [];
   const excluded = imported?.bank.filter((b) => !b.business && b.kind !== "opening") ?? [];
   const skipped = imported?.skipped ?? [];
-  const canMatch = !!imported && imported.mappings.length > 0 && salesRows.length > 0 && business.length > 0;
+  const book = imported?.pages;
+  const readable = !!imported && (!!book || imported.mappings.length > 0);
+  const canMatch = readable && salesRows.length > 0 && business.length > 0;
   const cells = (xs: { cell?: string }[]) => xs.slice(0, 3).map((s) => s.cell).filter(Boolean).join(", ") + (xs.length > 3 ? ", …" : "");
   const blank = salesRows.filter((r) => r.amount == null);
   const days = [...new Set(salesRows.map((r) => r.date))].sort();
@@ -116,10 +129,12 @@ export default function Impor() {
 
   type Check = { tone: "ok" | "warn" | "bad"; text: ReactNode };
   const checks: Check[] = !imported ? [] : [
-    imported.mappings.length === 0
+    book
+      ? { tone: "ok", text: t(`Dibaca dari ${book.length} foto buku dan sudah kamu periksa.`, `Read from ${book.length} book ${book.length === 1 ? "photo" : "photos"} and checked by you.`) }
+      : imported.mappings.length === 0
       ? { tone: "bad", text: t("Tidak ada sheet dengan kolom Tanggal. Pastikan ada kolom bernama “Tanggal”, lalu impor ulang.", "No sheet has a date column. Make sure one column is named “Tanggal” (date), then import again.") }
       : { tone: "ok", text: <>{t("Kolom terbaca:", "Columns read:")} {headers.join(", ")}</> },
-    ...(imported.mappings.length > 0 && salesRows.length === 0
+    ...(readable && salesRows.length === 0
       ? [{ tone: "bad" as const, text: t("Tidak ada baris penjualan dengan tanggal yang terbaca.", "No sales rows have a readable date.") }] : []),
     ...(blank.length ? [{ tone: "warn" as const, text: t(`${blank.length} sel penjualan kosong (${cells(blank.map((r) => r.source))}). Kami cek lagi saat pencocokan.`,
       `${blank.length} sales ${blank.length === 1 ? "cell is" : "cells are"} blank (${cells(blank.map((r) => r.source))}). We check them again when matching.`) }] : []),
@@ -157,10 +172,25 @@ export default function Impor() {
     <>
       <h1 className="title">{t("Impor catatan kamu", "Import your records")}</h1>
       <p className="sub">{t(
-        "Tidak perlu ketik ulang. Pakai file Excel yang biasa kamu isi dan mutasi rekening dari m-banking. Template apa pun boleh.",
-        "No retyping. Use the Excel file you already fill in and the statement from your mobile banking app. Any template works.")}</p>
-      <div className="note"><Icon name="info" /><span>{t("Saat ini Jejak hanya bisa membaca rekap Excel. Foto halaman buku catatan belum didukung, jadi pindahkan rekapnya ke Excel dulu.", "For now Jejak can only read an Excel recap. Photos of notebook pages aren't supported yet, so move your recap into Excel first.")}</span></div>
+        "Tidak perlu ketik ulang. Pakai rekap Excel atau foto buku catatan harianmu, dan mutasi rekening dari m-banking.",
+        "No retyping. Use your Excel recap or photos of your daily recap book, and the statement from your mobile banking app.")}</p>
 
+      <div className="import-mode">
+        <Choice name="sumber" value={mode} onChange={setMode} options={[["excel", t("Rekap Excel", "Excel recap")], ["buku", t("Foto buku catatan", "Book photos")]]} />
+      </div>
+
+      {mode === "buku" ? (
+        <BookImport
+          bankSlot={slot("bank", "bank", t("Mutasi rekening", "Bank statement"), "CSV / PDF", ".csv,text/csv,.pdf,application/pdf")}
+          getBank={getBank}
+          done={book ? t(`${book.length} foto buku`, `${book.length} book ${book.length === 1 ? "photo" : "photos"}`) : null}
+          onDone={(pages, bank) => {
+            importBook(pages, bank);
+            justRead.current = true;
+            setPicked({ excel: "", bank: "" });
+            if (bankRef.current) bankRef.current.value = "";
+          }} />
+      ) : <>
       <div className="import-slots">
         {slot("excel", "file", t("Rekap Excel", "Excel recap"), ".xlsx / .xls", ".xlsx,.xls")}
         <span className="slot-plus" aria-hidden>+</span>
@@ -173,6 +203,7 @@ export default function Impor() {
       <p className="small import-samples">{t("Belum punya file? Coba data contoh (warung fiktif, Oktober 2026):", "No files yet? Try sample data (a fictional warung, October 2026):")}{" "}
         <button type="button" className="linkish" onClick={() => fromSample("A")} disabled={busy}>{t("dengan 3 kesalahan", "with 3 errors")}</button>{" · "}
         <button type="button" className="linkish" onClick={() => fromSample("B")} disabled={busy}>{t("rapi", "clean")}</button></p>
+      </>}
 
       {recError && <p className="error" role="alert">{t("Pencocokan gagal untuk file ini. Impor ulang file kamu.", "Matching failed for this file. Please import your files again.")}</p>}
 

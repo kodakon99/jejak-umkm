@@ -3,7 +3,7 @@
 // QRIS payouts and supplier payments are exact, but cash arrives in weekly lumps, so a cash figure
 // from the deposit is only an estimate and must come from the owner's own book.
 import type { Fix } from "./fix.ts";
-import type { LedgerRow, SheetMapping } from "./read.ts";
+import { BOOK_EXPENSES, type LedgerRow, type SheetMapping } from "./read.ts";
 import { QRIS_FEE, type Flag, type Reconciliation } from "./reconcile.ts";
 import type { T } from "../i18n.ts";
 
@@ -20,6 +20,11 @@ export function suggestFix(flag: Flag, rows: LedgerRow[], mappings: SheetMapping
     const s = flag.excel[0];
     return [{ flag: flag.id, sheet: s.sheet!, suggested: true, set: { cell: s.cell!, from: at(s.cell)?.amount ?? null, to } }];
   };
+  // A book import's figures live on photo pages ("p1"), not sheets: say "line Q9 on page 1".
+  const isBook = mappings.includes(BOOK_EXPENSES);
+  const change = (cell: { sheet?: string; cell?: string }, from: string, to: number) => isBook
+    ? t(`Ubah baris ${cell.cell} halaman ${cell.sheet!.slice(1)} dari ${from} jadi ${rp(to)}.`, `Change line ${cell.cell} on page ${cell.sheet!.slice(1)} from ${from} to ${rp(to)}.`)
+    : t(`Ubah ${cell.sheet} ${cell.cell} dari ${from} jadi ${rp(to)}.`, `Change cell ${cell.cell} on sheet "${cell.sheet}" from ${from} to ${rp(to)}.`);
 
   if (flag.kind === "duplicate") {
     const [keep, ...extra] = [...new Set(flag.excel.map((s) => Number(s.cell!.replace(/\D/g, ""))))].sort((x, y) => x - y);
@@ -38,8 +43,7 @@ export function suggestFix(flag: Flag, rows: LedgerRow[], mappings: SheetMapping
     const cell = flag.excel[0];
     return {
       fixes: set(to),
-      change: t(`Ubah ${cell.sheet} ${cell.cell} dari ${at(cell.cell)?.amount == null ? "kosong" : rp(at(cell.cell)!.amount!)} jadi ${rp(to)}.`,
-        `Change cell ${cell.cell} on sheet "${cell.sheet}" from ${at(cell.cell)?.amount == null ? "blank" : rp(at(cell.cell)!.amount!)} to ${rp(to)}.`),
+      change: change(cell, at(cell.cell)?.amount == null ? t("kosong", "blank") : rp(at(cell.cell)!.amount!), to),
       why: t(`Dari mutasi baris ${b.line}: bank mencairkan ${rp(b.amount)}, ditambah potongan QRIS ${(QRIS_FEE * 100).toLocaleString("id-ID")}%. Angka bank tidak bisa salah ketik.`,
         `From statement line ${b.line}: the bank paid out ${rp(b.amount)}, plus the ${(QRIS_FEE * 100).toLocaleString("en")}% QRIS fee. The bank's figure can't be a typo.`),
     };
@@ -50,7 +54,7 @@ export function suggestFix(flag: Flag, rows: LedgerRow[], mappings: SheetMapping
     if (flag.excel.length === 1) { // a nearby expense row that is probably a typo of this payment
       const cell = flag.excel[0];
       return { fixes: set(b.amount), why,
-        change: t(`Ubah ${cell.sheet} ${cell.cell} dari ${rp(at(cell.cell)?.amount ?? 0)} jadi ${rp(b.amount)}.`, `Change cell ${cell.cell} on sheet "${cell.sheet}" from ${rp(at(cell.cell)?.amount ?? 0)} to ${rp(b.amount)}.`) };
+        change: change(cell, rp(at(cell.cell)?.amount ?? 0), b.amount) };
     }
     const book = mappings.find((m) => m.kind === "expense") ?? mappings.find((m) => m.kind === "kas");
     const amt = book && (book.columns.amount ?? book.columns.out);
@@ -60,7 +64,8 @@ export function suggestFix(flag: Flag, rows: LedgerRow[], mappings: SheetMapping
         label: `${day(b.date)} · ${b.desc} · ${rp(b.amount)}`,
         cols: { [book.columns.date.col]: b.date, ...(book.columns.desc && { [book.columns.desc.col]: b.desc }), [amt.col]: b.amount },
       } }],
-      change: t(`Tambah baris di sheet "${book.sheet}": ${b.desc}, ${rp(b.amount)}.`, `Add a row to the "${book.sheet}" sheet: ${b.desc}, ${rp(b.amount)}.`),
+      change: isBook ? t(`Tambah pengeluaran: ${b.desc}, ${rp(b.amount)}.`, `Add an expense: ${b.desc}, ${rp(b.amount)}.`)
+        : t(`Tambah baris di sheet "${book.sheet}": ${b.desc}, ${rp(b.amount)}.`, `Add a row to the "${book.sheet}" sheet: ${b.desc}, ${rp(b.amount)}.`),
       why,
     };
   }
@@ -81,7 +86,7 @@ export function cashHint(flag: Flag, rec: Reconciliation): { amount: number; fro
 }
 
 // One-tap answers for the explain box, by kind of difference. The owner can still edit the text.
-export const EXPLAIN = (t: T): Partial<Record<Flag["kind"], string[]>> => ({
+export const EXPLAIN = (t: T, book = false): Partial<Record<Flag["kind"], string[]>> => ({
   duplicate: [t("Memang ada dua penjualan yang sama hari itu.", "There really were two identical sales that day.")],
   blank: [t("Toko tutup hari itu.", "The shop was closed that day."), t("Lupa mencatat; angkanya ada di buku penjualan.", "Forgot to record it; the figure is in the sales book.")],
   qris_mismatch: [t("Sebagian QRIS masuk ke rekening lain (misalnya rekening pasangan).", "Some QRIS payments went into another account (e.g. my spouse's).")],
@@ -89,11 +94,13 @@ export const EXPLAIN = (t: T): Partial<Record<Flag["kind"], string[]>> => ({
   cash_week: [
     t("Sebagian uang tunai dipakai langsung untuk belanja stok atau kembalian.", "Some cash was used straight away for stock or change."),
     t("Setoran dua minggu digabung jadi satu.", "Two weeks of cash were deposited together."),
-    t("Ada penjualan tunai yang belum dicatat di Excel.", "Some cash sales weren't recorded in the Excel."),
+    book ? t("Ada penjualan tunai yang belum dicatat di buku.", "Some cash sales weren't written in the book.")
+      : t("Ada penjualan tunai yang belum dicatat di Excel.", "Some cash sales weren't recorded in the Excel."),
   ],
   supplier_unmatched: [t("Ini belanja pribadi, bukan untuk usaha.", "This was a personal purchase, not for the business.")],
   bank_only: [
-    t("Penjualan yang belum dicatat di Excel.", "Sales not yet recorded in the Excel."),
+    book ? t("Penjualan yang belum dicatat di buku.", "Sales not yet written in the book.")
+      : t("Penjualan yang belum dicatat di Excel.", "Sales not yet recorded in the Excel."),
     t("Pinjaman dari keluarga.", "A loan from family."),
     t("Uang pribadi atau tabungan untuk modal.", "Personal money or savings put in as capital."),
     t("Transfer dari rekening saya yang lain.", "A transfer from my other account."),

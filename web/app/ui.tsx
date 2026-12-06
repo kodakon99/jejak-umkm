@@ -7,6 +7,7 @@ import { rp, TERMS_VERSION, useStore } from "@/lib/store";
 import { TermsUpdated, Welcome } from "./intro";
 import { TanyaJejak } from "./chat";
 import type { Fix } from "@/lib/engine/fix";
+import { BOOK_EXPENSES } from "@/lib/engine/read";
 import { daysToCheck, type PlanContext } from "@/lib/engine/coach";
 import type { Lang, T } from "@/lib/i18n";
 
@@ -91,7 +92,7 @@ function useStepStatus(): StepStatus[] {
         : t("Tidak ada yang perlu dibereskan", "Nothing to fix"), state: "todo" },
     imported?.confirmed
       ? { line: imported.excelFile, state: "done", tag: { text: t("Selesai", "Done"), kind: "done" } }
-      : { line: t("Excel + mutasi bank", "Excel + bank statement"), state: "todo" },
+      : { line: t("Excel atau foto buku + mutasi bank", "Excel or book photos + bank statement"), state: "todo" },
     !rec ? { line: t("Impor dulu", "Import first"), state: "todo" }
       : openFlags ? { line: t(`${cocok}/${rec.days.length} hari cocok`, `${cocok}/${rec.days.length} days match`), state: "warn", tag: { text: t("Perlu dicek", "Needs a check"), kind: "warn" } }
       : { line: t(`${cocok}/${rec.days.length} hari cocok`, `${cocok}/${rec.days.length} days match`), state: "done", tag: { text: t("Selesai", "Done"), kind: "done" } },
@@ -235,11 +236,12 @@ export const VERDICT = (t: T) => ({
 
 export const YES_NO = (t: T): ["ya" | "tidak", string][] => [["tidak", t("Tidak", "No")], ["ya", t("Ya", "Yes")]];
 
-// One line per change the owner made to their Excel, for the match page and the evidence pack.
+// One line per change the owner made to their Excel or book records, for the match page and the evidence pack.
 export const fixText = (t: T, f: Fix) => {
   const val = (n: number | null) => (n == null ? t("kosong", "blank") : rp(n));
   if ("set" in f) return `${f.sheet} ${f.set.cell}: ${val(f.set.from)} → ${val(f.set.to)}`;
   if ("dropRow" in f) return t(`${f.sheet}: baris ${f.dropRow} dihapus (tercatat dua kali)`, `${f.sheet}: row ${f.dropRow} deleted (recorded twice)`);
+  if (f.sheet === BOOK_EXPENSES.sheet) return t(`Pengeluaran baru: ${f.addRow.label}`, `New expense: ${f.addRow.label}`);
   return t(`${f.sheet}: baris baru, ${f.addRow.label}`, `${f.sheet}: new row, ${f.addRow.label}`);
 };
 // For the bank officer: whether the owner typed the change or accepted Jejak's suggestion from the bank figures.

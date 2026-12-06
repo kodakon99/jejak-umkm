@@ -6,6 +6,7 @@ import { rp, useStore, type Resolution } from "@/lib/store";
 import type { T } from "@/lib/i18n";
 import { QRIS_FEE, type Flag, type Reconciliation } from "@/lib/engine/reconcile";
 import { cashHint, EXPLAIN, suggestFix } from "@/lib/engine/suggest";
+import { BOOK_EXPENSES } from "@/lib/engine/read";
 import { daysToCheck } from "@/lib/engine/coach";
 import { DaysToCheck, fixText, Icon } from "../ui";
 
@@ -24,7 +25,7 @@ export default function Page() {
 }
 
 function Cocokkan() {
-  const { rec, recError, resolutions, openFlags, imported, fixes, undoFix, fixedExcel, t, fmtDate } = useStore();
+  const { rec, recError, resolutions, openFlags, imported, fixes, undoFix, fixedExcel, book, t, fmtDate } = useStore();
   const stateText = STATE_TEXT(t);
   const linked = useSearchParams().get("d");
   const [picked, setPicked] = useState<string | null>(linked);
@@ -36,12 +37,12 @@ function Cocokkan() {
   if (!rec || rec.days.length === 0) {
     return (
       <>
-        <h1 className="title">{t("Cocokkan Excel dengan bank", "Match Excel with the bank")}</h1>
+        <h1 className="title">{t("Cocokkan catatan dengan bank", "Match your records with the bank")}</h1>
         <div className="empty-state">
           <b>{recError ? t("Pencocokan gagal untuk file ini", "Matching failed for this file") : t("Belum ada catatan yang diimpor", "No records imported yet")}</b>
           <p>{t(
-            "Impor rekap Excel dan mutasi rekening dulu. Kami cocokkan setiap hari penjualan dengan uang yang benar-benar masuk ke bank.",
-            "Import your Excel recap and bank statement first. We match every sales day with the money that actually reached the bank.")}</p>
+            "Impor rekap Excel atau foto buku catatan, dan mutasi rekening dulu. Kami cocokkan setiap hari penjualan dengan uang yang benar-benar masuk ke bank.",
+            "Import your Excel recap or book photos, and your bank statement first. We match every sales day with the money that actually reached the bank.")}</p>
           <div className="btn-row"><Link className="btn" href="/impor"><Icon name="upload" />{t("Impor sekarang", "Import now")}</Link></div>
         </div>
       </>
@@ -111,10 +112,11 @@ function Cocokkan() {
 
       {fixes.length > 0 && (
         <section className="panel" style={{ marginTop: 16 }}>
-          <h2 className="small" style={{ fontWeight: 700 }}>{t(`Perubahan di Excel kamu (${fixes.length})`, `Changes to your Excel (${fixes.length})`)}</h2>
+          <h2 className="small" style={{ fontWeight: 700 }}>{book ? t(`Perubahan di catatan buku kamu (${fixes.length})`, `Changes to your book records (${fixes.length})`)
+            : t(`Perubahan di Excel kamu (${fixes.length})`, `Changes to your Excel (${fixes.length})`)}</h2>
           <ul className="small" style={{ margin: "8px 0 0", paddingLeft: 18 }}>{fixes.map((f, i) => <li key={i}>{fixText(t, f)}</li>)}</ul>
           <div className="btn-row" style={{ marginTop: 12 }}>
-            <button className="btn" onClick={() => {
+            {!book && <button className="btn" onClick={() => {
               const blob = fixedExcel();
               if (!blob) return;
               const a = document.createElement("a");
@@ -122,10 +124,12 @@ function Cocokkan() {
               a.download = imported!.excelFile.replace(/(\.xlsx?)?$/i, "_dibetulkan.xlsx");
               a.click();
               URL.revokeObjectURL(a.href);
-            }}><Icon name="file" />{t("Unduh Excel yang sudah dibetulkan", "Download the fixed Excel")}</button>
+            }}><Icon name="file" />{t("Unduh Excel yang sudah dibetulkan", "Download the fixed Excel")}</button>}
             <button className="btn quiet" onClick={undoFix}>{t("Batalkan perubahan terakhir", "Undo the last change")}</button>
           </div>
-          <p className="small" style={{ marginTop: 8 }}>{t(
+          <p className="small" style={{ marginTop: 8 }}>{book ? t(
+            "Buku dan fotonya tidak berubah. Perubahan ini hanya di catatan Jejak dan tercantum di paket bukti; samakan juga di bukumu.",
+            "Your book and its photos are unchanged. These changes are only in Jejak's records and are listed in the evidence pack; update your book to match.") : t(
             "File aslimu tidak diubah. Yang diunduh adalah salinan dengan perubahan di atas; rumus TOTAL ikut menyesuaikan.",
             "Your original file is untouched. The download is a copy with the changes above; TOTAL formulas adjust with it.")}</p>
         </section>
@@ -135,7 +139,9 @@ function Cocokkan() {
         <Link className="btn" href="/paket"><Icon name="print" />{t("Buat paket bukti", "Make the evidence pack")}</Link>
         <Link className="btn ghost" href="/impor">{t("Impor ulang", "Import again")}</Link>
       </div>
-      <p className="small" style={{ marginTop: 16 }}>{t(
+      <p className="small" style={{ marginTop: 16 }}>{book ? t(
+        `Sumber: ${imported?.excelFile} dan ${imported?.bankFile}. Kami hanya mengubah angka yang kamu pilih; kamu yang memutuskan.`,
+        `Sources: ${imported?.excelFile} and ${imported?.bankFile}. We only change the figures you choose; you decide.`) : t(
         `Sumber: ${imported?.excelFile} dan ${imported?.bankFile}. Kami hanya mengubah sel yang kamu pilih, di salinan; kamu yang memutuskan.`,
         `Sources: ${imported?.excelFile} and ${imported?.bankFile}. We only change the cells you choose, in a copy; you decide.`)}</p>
     </>
@@ -145,7 +151,7 @@ function Cocokkan() {
 function DayDetail({ day, flags, pending, next, left, onNext, ref }: {
   day: Day; flags: Flag[]; pending: boolean; next?: string; left: number; onNext: (iso: string) => void; ref: React.Ref<HTMLElement>;
 }) {
-  const { resolutions, t, fmtDate } = useStore();
+  const { resolutions, src, t, fmtDate } = useStore();
   const stateText = STATE_TEXT(t);
   const qrisLine = day.bank.find((b) => b.kind === "qris");
   const cashLine = day.bank.find((b) => b.kind === "cash_deposit");
@@ -159,8 +165,8 @@ function DayDetail({ day, flags, pending, next, left, onNext, ref }: {
       </div>
       {flags.map((f) => <FlagItem key={f.id} flag={f} />)}
       <div className="amounts">
-        <div><small>{t("Tunai di Excel", "Cash in Excel")}</small><b>{rp(day.cash)}</b></div>
-        <div><small>{t("QRIS di Excel", "QRIS in Excel")}</small><b>{rp(day.qris)}</b></div>
+        <div><small>{t("Tunai", "Cash")} {src.in}</small><b>{rp(day.cash)}</b></div>
+        <div><small>QRIS {src.in}</small><b>{rp(day.qris)}</b></div>
       </div>
       <div className="src">
         {qrisLine && <span><Icon name="bank" />{t("QRIS cair", "QRIS paid out")} {fmtDate(qrisLine.date)} · {rp(qrisLine.amount)} · {t("baris", "line")} {qrisLine.line}</span>}
@@ -188,17 +194,18 @@ function DayDetail({ day, flags, pending, next, left, onNext, ref }: {
 const EXCEL_SIDE = new Set<Flag["kind"]>(["duplicate", "blank", "qris_mismatch", "qris_missing", "cash_week", "supplier_unmatched"]);
 
 function FlagItem({ flag }: { flag: Flag }) {
-  const { resolutions, resolve, imported, rows, rec, addFix, t, fmtStamp, fmtDate } = useStore();
+  const { resolutions, resolve, imported, rows, rec, addFix, book, src, t, fmtStamp, fmtDate } = useStore();
   const done = resolutions[flag.id];
   const [mode, setMode] = useState<Resolution["kind"] | null>(null);
   const [note, setNote] = useState("");
-  const canEdit = !!imported?.excelData; // drafts saved before fixes existed only have the parsed rows
-  const possible = imported ? suggestFix(flag, rows, imported.mappings, t, (d) => fmtDate(d)) : null;
+  // Book imports fix the confirmed rows; Excel drafts saved before fixes existed only have the parsed rows.
+  const canEdit = book || !!imported?.excelData;
+  const possible = imported ? suggestFix(flag, rows, book ? [BOOK_EXPENSES] : imported.mappings, t, (d) => fmtDate(d)) : null;
   const suggestion = canEdit ? possible : null;
   // The same week's estimate shows once: on the blank cash day if there is one, else on the week's deposit.
   const blankInWeek = flag.kind === "cash_week" && rec?.flags.some((f) => f.kind === "blank" && f.id.endsWith("-cash") && flag.dates.includes(f.dates[0]) && !resolutions[f.id]);
   const hint = rec && !blankInWeek ? cashHint(flag, rec) : null;
-  const choices = EXPLAIN(t)[flag.kind] ?? [];
+  const choices = EXPLAIN(t, book)[flag.kind] ?? [];
 
   return (
     <div className={`flag ${done ? "done" : flag.severity}`}>
@@ -206,12 +213,12 @@ function FlagItem({ flag }: { flag: Flag }) {
       <p>{flag.detail}</p>
       <div className="src">
         {flag.excel.slice(0, 4).map((s) => <span key={s.cell}><Icon name="file" />{s.sheet} {s.cell}</span>)}
-        {flag.excel.length > 4 && <span>{t(`+${flag.excel.length - 4} sel lagi`, `+${flag.excel.length - 4} more cells`)}</span>}
+        {flag.excel.length > 4 && <span>{book ? t(`+${flag.excel.length - 4} baris lagi`, `+${flag.excel.length - 4} more lines`) : t(`+${flag.excel.length - 4} sel lagi`, `+${flag.excel.length - 4} more cells`)}</span>}
         {flag.bank && <span><Icon name="bank" />{t("Mutasi baris", "Statement line")} {flag.bank.line}</span>}
       </div>
       {done ? (
         <div className="resolved">
-          <b>{done.kind === "betulkan" ? t("Akan kamu betulkan di Excel", "You'll fix this in Excel") : t("Penjelasan kamu", "Your explanation")}:</b> {done.note || t("(tanpa catatan)", "(no note)")}
+          <b>{done.kind === "betulkan" ? t(`Akan kamu betulkan ${src.in}`, `You'll fix this ${src.in}`) : t("Penjelasan kamu", "Your explanation")}:</b> {done.note || t("(tanpa catatan)", "(no note)")}
           <br /><span>{t("Dicatat", "Recorded")} {fmtStamp(done.at)}. </span>
           <button className="linkish" onClick={() => resolve(flag.id, null)}>{t("Batalkan", "Undo")}</button>
         </div>
@@ -220,7 +227,7 @@ function FlagItem({ flag }: { flag: Flag }) {
       ) : mode ? (
         <div>
           <label className="field">
-            <span>{mode === "betulkan" ? t("Apa yang salah di Excel?", "What's wrong in the Excel?") : t("Jelaskan untuk petugas bank", "Explain it for the bank officer")}</span>
+            <span>{mode === "betulkan" ? t(`Apa yang salah ${src.in}?`, `What's wrong ${src.in}?`) : t("Jelaskan untuk petugas bank", "Explain it for the bank officer")}</span>
             {mode === "jelaskan" && choices.length > 0 && (
               <span className="chips">{choices.map((c) => (
                 <button type="button" key={c} className={`chip${note === c ? " on" : ""}`} aria-pressed={note === c} onClick={() => setNote(c)}>{c}</button>
@@ -259,7 +266,7 @@ function FlagItem({ flag }: { flag: Flag }) {
               {possible && !canEdit && <p className="small">{t("Impor ulang file kamu untuk mendapat saran perbaikan sekali ketuk.", "Import your files again to get a one-tap suggested fix.")}</p>}
               <p className="ask">{flag.question}</p>
               <div className="btn-row" style={{ marginTop: 12 }}>
-                {EXCEL_SIDE.has(flag.kind) && <button className="btn" onClick={() => setMode("betulkan")}>{hint ? t("Ketik angka dari buku", "Type the figure from the book") : t("Excel salah, betulkan", "Excel is wrong, fix it")}</button>}
+                {EXCEL_SIDE.has(flag.kind) && <button className="btn" onClick={() => setMode("betulkan")}>{hint ? t("Ketik angka dari buku", "Type the figure from the book") : book ? t("Buku salah, betulkan", "The book is wrong, fix it") : t("Excel salah, betulkan", "Excel is wrong, fix it")}</button>}
                 <button className="btn ghost" onClick={() => setMode("jelaskan")}>{t("Jelaskan", "Explain")}</button>
               </div>
             </>
@@ -272,7 +279,7 @@ function FlagItem({ flag }: { flag: Flag }) {
 
 // Edits the owner's Excel copy. The flag disappears only if the fixed numbers really match the bank.
 function FixForm({ flag, onCancel }: { flag: Flag; onCancel: () => void }) {
-  const { rows, imported, addFix, t, fmtDate } = useStore();
+  const { rows, imported, addFix, book: isBook, t, fmtDate } = useStore();
   const at = (cell?: string) => rows.find((r) => r.source.sheet === flag.excel[0]?.sheet && r.source.cell === cell);
   // Best guess for a single wrong cell: what the bank says it should be.
   const guess = flag.excel.length !== 1 || !flag.bank ? null
@@ -281,7 +288,7 @@ function FixForm({ flag, onCancel }: { flag: Flag; onCancel: () => void }) {
   const [vals, setVals] = useState<Record<string, string>>(() =>
     Object.fromEntries(flag.excel.map((s) => [s.cell!, String(guess ?? at(s.cell)?.amount ?? "")])));
   const b = flag.bank;
-  const book = imported?.mappings.find((m) => m.kind === "expense") ?? imported?.mappings.find((m) => m.kind === "kas");
+  const book = isBook ? BOOK_EXPENSES : imported?.mappings.find((m) => m.kind === "expense") ?? imported?.mappings.find((m) => m.kind === "kas");
   const [desc, setDesc] = useState(b?.desc ?? "");
   const num = (v: string) => (v.trim() === "" ? null : Number(v.replace(/\D/g, "")));
 
@@ -309,13 +316,14 @@ function FixForm({ flag, onCancel }: { flag: Flag; onCancel: () => void }) {
     });
     return (
       <div>
-        <p>{t(`Kami tambahkan baris di sheet "${book.sheet}": ${fmtDate(b.date)}, ${rp(b.amount)}.`, `We'll add a row to the "${book.sheet}" sheet: ${fmtDate(b.date)}, ${rp(b.amount)}.`)}</p>
+        <p>{isBook ? t(`Kami tambahkan pengeluaran: ${fmtDate(b.date)}, ${rp(b.amount)}.`, `We'll add an expense: ${fmtDate(b.date)}, ${rp(b.amount)}.`)
+          : t(`Kami tambahkan baris di sheet "${book.sheet}": ${fmtDate(b.date)}, ${rp(b.amount)}.`, `We'll add a row to the "${book.sheet}" sheet: ${fmtDate(b.date)}, ${rp(b.amount)}.`)}</p>
         {book.columns.desc && (
           <label className="field"><span>{t("Keterangan", "Description")}</span>
             <input className="input" value={desc} onChange={(e) => setDesc(e.target.value)} /></label>
         )}
         <div className="btn-row" style={{ marginTop: 12 }}>
-          <button className="btn" disabled={!desc.trim()} onClick={save}>{t("Tambahkan ke Excel", "Add to the Excel")}</button>
+          <button className="btn" disabled={!desc.trim()} onClick={save}>{isBook ? t("Tambahkan pengeluaran", "Add the expense") : t("Tambahkan ke Excel", "Add to the Excel")}</button>
           <button className="btn quiet" onClick={onCancel}>{t("Batal", "Cancel")}</button>
         </div>
       </div>
@@ -336,7 +344,7 @@ function FixForm({ flag, onCancel }: { flag: Flag; onCancel: () => void }) {
       <div className="btn-row" style={{ marginTop: 12 }}>
         <button className="btn" disabled={!changed.length} onClick={() => changed.forEach((s) =>
           addFix({ flag: flag.id, sheet: s.sheet!, set: { cell: s.cell!, from: at(s.cell)?.amount ?? null, to: num(vals[s.cell!]) } }))}>
-          {t("Simpan ke Excel", "Save to the Excel")}
+          {isBook ? t("Simpan", "Save") : t("Simpan ke Excel", "Save to the Excel")}
         </button>
         <button className="btn quiet" onClick={onCancel}>{t("Batal", "Cancel")}</button>
       </div>

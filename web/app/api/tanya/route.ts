@@ -32,8 +32,8 @@ The Jejak app (tabs at the top, in this order):
 - Kenalan (About): owner and business name, business type, months running, loan amount wanted, records kept, suppliers and buyers (name, phone, address with map).
 - Cek (Check): the requirement questions (SLIK for owner and spouse, online loans, other business loans, DHN, court cases, NIB and its KBLI code, months of bank statements, fixed assets). Changing an answer updates the plan.
 - Rencana (Plan): the steps to fix, tick-off to-dos, timeline, add-to-calendar.
-- Impor (Import): upload the sales Excel and the bank statement, confirm the columns.
-- Cocokkan (Match): calendar of days; open a day to fix a difference in the Excel (with a suggested fix where the bank settles it) or explain it.
+- Impor (Import): upload the sales Excel, or photograph the pages of a handwritten daily recap book (date, cash, QRIS, expenses) and check what was read, plus the bank statement; then confirm.
+- Cocokkan (Match): calendar of days; open a day to fix a difference in the Excel or book records (with a suggested fix where the bank settles it) or explain it.
 - Paket (Pack): the evidence pack to print or save as PDF for the bank, with the document checklist.
 - Footer: "Pengenalan" (introduction), "Syarat & privasi" (terms, and delete all data).
 - Contact for anything the app can't do: riskifebiansyah8@gmail.com`;
